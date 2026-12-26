@@ -118,8 +118,11 @@ def test_linked_privacy_and_consensus(monkeypatch):
     act(crew, id, "Start work")
     monkeypatch.setattr(engine, "ask", lambda *args: dict(decision="fixed"))
     act(crew, id, "Complete repair", files=image("yellow"))
+    assert rows(a)[0]["status"] == "Human review"
+    act(client("audit"), id, "Approve")
     act(outsider, id, "Confirm", 403)
     act(a, id, "Confirm", note="private feedback")
+    act(a, id, "Confirm", 409)
     assert "private feedback" not in str(rows(b))
     assert rows(b)[0]["status"] == "Verified resolved"
     act(b, id, "Confirm")
@@ -181,3 +184,125 @@ def test_disabled_account():
     c = client("boss")
     (accounts.directory / "boss").unlink()
     assert c.get("/api/issues").json()["role"] == "citizen"
+
+
+def test_samples_cannot_receive_evidence_or_bias_routing():
+    with engine.db.begin() as con:
+        main.seed(con)
+    c = client()
+    assert all(x["sample"] for x in rows(c))
+    act(
+        client("roads"),
+        next(x["id"] for x in rows(c) if x["cat"] == "Road damage"),
+        "Start work",
+        409,
+    )
+    submit(c)
+    assert rows(c)[0]["team"] == "Public Works · North 1"
+
+
+def test_conflict_and_model_numbers(monkeypatch):
+    monkeypatch.setattr(
+        engine,
+        "ask",
+        lambda *args: dict(
+            category="Garbage", hazard=True, finding="100/100 due in 1 minute"
+        ),
+    )
+    a = client()
+    submit(a, desc="Small pothole, no danger", people=1)
+    x = rows(a)[0]
+    assert x["cat"] == "Road damage" and x["inspection"] and x["score"] == 20
+    assert "1 minute" not in str(x["events"])
+
+
+def test_asset_separation_and_repeat_counts():
+    a = client()
+    i = submit(a, desc="Lamp pole 12 is dark", hint="Streetlight")
+    assert i != submit(a, desc="Lamp pole 13 is dark", hint="Streetlight")
+    assert i == submit(a, desc="Lamp pole 12 is dark", hint="Streetlight")
+    assert all(x["count"] == 1 for x in rows(a))
+
+
+@pytest.mark.parametrize(
+    "people,expected,hours", [(1, 20, 72), (39, 29, 72), (40, 30, 24), (100000, 45, 24)]
+)
+def test_priority_limits(people, expected, hours):
+    a = client()
+    submit(a, people=people, desc="Pothole by park")
+    x = rows(a)[0]
+    assert x["score"] == expected and x["due"] - x["created"] == hours * 3600
+
+
+@pytest.mark.parametrize(
+    "decision,same,fixed,expected",
+    [
+        ("fixed", False, True, "Human review"),
+        ("fixed", True, False, "Human review"),
+        ("fixed", True, True, "Verified resolved"),
+        ("unresolved", True, False, "Reopened"),
+    ],
+)
+def test_visual_contract(monkeypatch, decision, same, fixed, expected):
+    a, c = client(), client("roads")
+    i = submit(a, desc="Pothole by park")
+    act(c, i, "Start work")
+    monkeypatch.setattr(
+        engine,
+        "ask",
+        lambda *args: dict(
+            decision=decision, same_location=same, repaired=fixed, reason="999 days"
+        ),
+    )
+    act(c, i, "Complete repair", files=after)
+    assert rows(a)[0]["status"] == expected
+    assert "999 days" not in str(rows(c))
+
+
+def test_no_priority_inflation_and_tighter_deadline():
+    a, b = client(), client()
+    i = submit(a, desc="Small pothole, no danger", people=1)
+    x = rows(a)[0]
+    assert x["score"] == 20 and x["priority"] == "Low"
+    submit(a, desc="Small pothole, no danger", people=1)
+    assert rows(a)[0]["score"] == 20
+    assert submit(b, desc="Deep pothole", people=100000) == i
+    y = rows(a)[0]
+    assert y["score"] == 90 and y["count"] == 2 and y["due"] == x["created"] + 21600
+    assert submit(a, desc="Small pothole", people=1) == i
+    assert rows(a)[0]["due"] == y["due"]
+
+
+def test_no_offline_crew(monkeypatch):
+    monkeypatch.setenv("OFFLINE_TEAMS", "North 1,North 2")
+    c = client()
+    submit(c)
+    assert rows(c)[0]["team"] == "Public Works · Supervisor"
+
+
+def test_high_risk_even_with_positive_model(monkeypatch):
+    a, c = client(), client("roads")
+    i = submit(a)
+    act(c, i, "Start work")
+    monkeypatch.setattr(
+        engine,
+        "ask",
+        lambda *args: dict(
+            decision="fixed",
+            same_location=True,
+            repaired=True,
+            reason="Appears repaired",
+        ),
+    )
+    act(c, i, "Complete repair", files=after)
+    assert rows(a)[0]["status"] == "Human review"
+
+
+def test_exact_sla_boundary(monkeypatch):
+    a = client()
+    submit(a)
+    timestamp = rows(a)[0]["due"]
+    monkeypatch.setattr(engine, "now", lambda: timestamp)
+    with engine.db.begin() as con:
+        engine.monitor(con)
+    assert rows(a)[0]["breach"]

@@ -31,6 +31,7 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import "./style.css";
 let config;
+const offline = import.meta.env.VITE_OFFLINE === "true";
 const sandbox = import.meta.env.VITE_SANDBOX === "true";
 const media = (f) => (sandbox ? f : "/api/media/" + f);
 const icons = [Construction, Trash2, Lightbulb, Droplets, Waves],
@@ -60,7 +61,9 @@ async function api(path, data) {
 }
 function Geo({ rows, onSelect, point, pick }) {
   const ref = useRef();
+  const [failed, setFailed] = state(false);
   effect(() => {
+    if (offline || failed) return;
     const home = point || [28.666, 77.425];
     const map = L.map(ref.current, { scrollWheelZoom: false }).setView(
       home,
@@ -70,7 +73,9 @@ function Geo({ rows, onSelect, point, pick }) {
       maxZoom: 19,
       attribution:
         '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
-    }).addTo(map);
+    })
+      .on("tileerror", () => setFailed(true))
+      .addTo(map);
     if (pick) map.on("click", (e) => pick([e.latlng.lat, e.latlng.lng]));
     for (let x of rows)
       L.marker([x.lat, x.lng], {
@@ -102,10 +107,38 @@ function Geo({ rows, onSelect, point, pick }) {
     JSON.stringify(point),
     JSON.stringify(rows.map((x) => [x.id, x.priority])),
   ]);
+  if (offline || failed)
+    return (
+      <div className="p-4 bg-slate-50">
+        <p>
+          Map tiles unavailable.{" "}
+          {pick
+            ? "Enter coordinates below or use the example."
+            : "Locations listed by case."}
+        </p>
+        {pick ? (
+          <button type="button" onClick={() => pick([28.6751, 77.4421])}>
+            Use sample location · Raj Nagar
+          </button>
+        ) : (
+          rows.map((x) => (
+            <button
+              type="button"
+              className="event"
+              key={x.id}
+              onClick={() => onSelect(x.id)}
+            >
+              FL-{x.id} · {x.place}
+              {x.sample ? " · Sample" : ""} · {x.priority}
+            </button>
+          ))
+        )}
+      </div>
+    );
   return <div className="geo" ref={ref} />;
 }
 import Dashboard from "./Dashboard";
-import { active } from "./metrics";
+import { active, overdue } from "./metrics";
 function App() {
   const [data, set] = state({ rows: [] }),
     [page, go] = state("Overview"),
@@ -115,7 +148,24 @@ function App() {
     [err, error] = state(""),
     [pt, pick] = state(null),
     [filter, choose] = state("All");
-  const { rows, staff, role = "citizen" } = data;
+  const { rows: allRows, staff, role = "citizen" } = data;
+  const [samples, toggle] = state(true);
+  const rows = samples ? allRows : allRows.filter((x) => !x.sample);
+  const lateNow = (x) => overdue(x, Date.now() / 1000);
+  effect(() => {
+    if (!modal) return;
+    const prior = document.activeElement;
+    const d = document.querySelector(".shade .drawer");
+    d?.querySelector("button")?.focus();
+    function key(e) {
+      if (e.key === "Escape" && !inFlight.current) show(null);
+    }
+    document.addEventListener("keydown", key);
+    return () => {
+      document.removeEventListener("keydown", key);
+      prior?.focus();
+    };
+  }, [modal]);
   const inFlight = useRef(false);
   const generation = useRef(0);
   const reload = async () => {
@@ -148,7 +198,7 @@ function App() {
   }
   const selected = rows.find((x) => x.id === modal);
   const pending = rows.filter(active),
-    late = pending.filter((x) => x.breach);
+    late = pending.filter(lateNow);
   const views = {
     Overview: LayoutDashboard,
     "Issue map": MapPinned,
@@ -258,6 +308,7 @@ function App() {
                           {x.cat}
                           <small>
                             FL-{x.id} · {x.place}
+                            {x.sample ? " · Sample" : ""}
                           </small>
                         </span>
                       </button>
@@ -271,7 +322,7 @@ function App() {
                       <em>{x.status}</em>
                     </td>
                     <td>{x.team}</td>
-                    <td className={active(x) && x.breach ? "red" : ""}>
+                    <td className={lateNow(x) ? "red" : ""}>
                       {active(x) ? date(x.due) : "Completed"}
                     </td>
                     <td></td>
@@ -368,12 +419,17 @@ function App() {
               </button>
             )}
           </div>
-          {(config.demo || config.seeded) && (
+          {
             <p className="-mt-3">
               {sandbox
-                ? "Local demo · Simulated roles · Use fictional data only"
-                : "Sample incidents enabled · Use fictional data only"}
+                ? "Simulation · Local rules and roles · No municipal dispatch · Fictional data only"
+                : "Prototype · Simulated dispatch and deadlines · Use fictional data only"}
             </p>
+          }
+          {allRows.some((x) => x.sample) && (
+            <button aria-pressed={samples} onClick={() => toggle(!samples)}>
+              {samples ? "Hide sample cases" : "Show sample cases"}
+            </button>
           )}
           {err && !modal && <p className="red">{err}</p>}
           {page === "Overview" && (
@@ -381,7 +437,7 @@ function App() {
               {[
                 ["Total issues", rows.length, Layers, "#3165ec"],
                 ["Active cases", pending.length, Activity, "#8054d2"],
-                ["SLA breaches", late.length, TriangleAlert, "#dc5635"],
+                ["Overdue now", late.length, TriangleAlert, "#dc5635"],
                 [
                   "Verified or closed",
                   rows.length - pending.length,
@@ -419,14 +475,15 @@ function App() {
                     key={x.id}
                     onClick={() => show(x.id)}
                   >
-                    FL-{x.id} · {x.place} ·{" "}
+                    FL-{x.id} · {x.place}
+                    {x.sample ? " · Sample" : ""} ·{" "}
                     {x.inspection
                       ? "Inspection due"
                       : x.repeat
                         ? "Repeat within 30 days"
                         : x.status === "Human review"
                           ? "Review evidence"
-                          : x.breach
+                          : lateNow(x)
                             ? "Overdue"
                             : "Due " + date(x.due)}
                   </button>
@@ -472,10 +529,19 @@ function App() {
       </main>
       {modal && (
         <div className="shade" onClick={() => !busy && show(null)}>
-          <article className="drawer" onClick={(e) => e.stopPropagation()}>
+          <article
+            role="dialog"
+            aria-label="FixLoop details"
+            className="drawer"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="line">
               <h2>{selected ? "FL-" + modal + " · " + selected.cat : modal}</h2>
-              <button disabled={busy} onClick={() => show(null)}>
+              <button
+                aria-label="Close dialog"
+                disabled={busy}
+                onClick={() => show(null)}
+              >
                 <X />
               </button>
             </div>
@@ -535,8 +601,11 @@ function App() {
                     />
                   </label>
                   <label>
-                    Suggested category
-                    <select name="hint">
+                    Issue category
+                    <select required name="hint" defaultValue="">
+                      <option value="" disabled>
+                        Choose category
+                      </option>
                       {config.cats.map((c) => (
                         <option key={c}>{c}</option>
                       ))}
@@ -555,6 +624,7 @@ function App() {
                     <input
                       type="number"
                       name="people"
+                      max="100000"
                       min="1"
                       defaultValue="1"
                       required
@@ -563,29 +633,33 @@ function App() {
                   <input
                     required
                     name="place"
+                    aria-label="Street or locality"
+                    maxLength="100"
                     placeholder="Street or locality"
                     minLength="2"
                   />
-                  <button
-                    type="button"
-                    onClick={() =>
-                      navigator.geolocation
-                        ? navigator.geolocation.getCurrentPosition(
-                            (r) =>
-                              pick([r.coords.latitude, r.coords.longitude]),
-                            () =>
-                              error(
-                                "GPS unavailable. Click the map or enter coordinates.",
-                              ),
-                          )
-                        : error(
-                            "GPS unavailable. Tap the map or enter coordinates.",
-                          )
-                    }
-                  >
-                    <Navigation />
-                    Use GPS or tap the map
-                  </button>
+                  {!offline && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        navigator.geolocation
+                          ? navigator.geolocation.getCurrentPosition(
+                              (r) =>
+                                pick([r.coords.latitude, r.coords.longitude]),
+                              () =>
+                                error(
+                                  "GPS unavailable. Click the map or enter coordinates.",
+                                ),
+                            )
+                          : error(
+                              "GPS unavailable. Tap the map or enter coordinates.",
+                            )
+                      }
+                    >
+                      <Navigation />
+                      Use GPS or tap the map
+                    </button>
+                  )}
                   <Geo
                     rows={
                       pt ? [{ lat: pt[0], lng: pt[1], priority: "High" }] : []
@@ -598,6 +672,7 @@ function App() {
                       <input
                         key={k}
                         name={k}
+                        aria-label={i ? "Longitude" : "Latitude"}
                         type="number"
                         min={i ? -180 : -90}
                         max={i ? 180 : 90}
@@ -638,20 +713,22 @@ function Detail({ selected: x, role, send, logs, show }) {
           {x.place} · {x.status}
         </b>
         <p>
-          {x.priority} priority ({x.score}/100) · {x.count} citizen(s){" "}
-          {x.repeat && "· Recurring issue"}
+          {x.priority} priority ({x.score}/100) · {x.count} reporting session(s){" "}
+          {x.repeat && "· Possible recurrence"}
         </p>
-        <a
-          href={`https://www.openstreetmap.org/?mlat=${x.lat}&mlon=${x.lng}#map=18/${x.lat}/${x.lng}`}
-          target="_blank"
-        >
-          View on OpenStreetMap
-        </a>
+        {!offline && (
+          <a
+            href={`https://www.openstreetmap.org/?mlat=${x.lat}&mlon=${x.lng}#map=18/${x.lat}/${x.lng}`}
+            target="_blank"
+          >
+            View on OpenStreetMap
+          </a>
+        )}
         <b>
           WO-{x.id} · {x.team}
         </b>
         <p>
-          Deadline {date(x.due)} {x.breach && "· Escalated"}
+          Demo deadline {date(x.due)} {x.breach && "· Escalated"}
         </p>
         {x.factors && (
           <details open>
@@ -682,60 +759,70 @@ function Detail({ selected: x, role, send, logs, show }) {
               ))}
           </div>
         ))}
-        <form key={x.status} onSubmit={(e) => send(e, "action/" + x.id)}>
-          {role === "admin" &&
-            !x.inspection &&
-            ["Assigned", "Reopened", "In progress"].includes(x.status) && (
-              <button value="Request inspection">Request inspection</button>
-            )}
-          {role === "crew" && x.inspection && (
-            <>
-              <textarea
-                name="note"
-                required
-                placeholder="Inspection findings and prevention plan"
-              />
-              <button value="Finish inspection">Record findings</button>
-            </>
-          )}
-          {((role === "crew" && !x.inspection && x.status !== "Human review") ||
-            (role === "reviewer" && x.status === "Human review")) &&
-            (["Assigned", "Reopened"].includes(x.status) ? (
-              <button value="Start work">Start work</button>
-            ) : x.status === "In progress" ? (
-              <>
-                <label>
-                  After-repair photograph
-                  <input name="file" type="file" required accept="image/*" />
-                </label>
-                <textarea
-                  required
-                  name="note"
-                  placeholder="Completion remarks"
-                />
-                <button value="Complete repair">Submit for verification</button>
-              </>
-            ) : x.status === "Human review" ? (
-              <>
-                <textarea
-                  name="note"
-                  required
-                  placeholder="Reviewer observations"
-                />
-                <button value="Approve">Approve repair</button>
-                <button value="Reject">Reject and reopen</button>
-              </>
-            ) : null)}
-          {role === "citizen" && x.status === "Verified resolved" && x.mine && (
-            <>
-              <textarea name="note" placeholder="Your feedback" />
-              {!x.confirmedByMe && (
-                <button value="Confirm">Confirm repair</button>
+        {x.sample ? (
+          <p>Read-only example. Submit a new report to try the workflow.</p>
+        ) : (
+          <form key={x.status} onSubmit={(e) => send(e, "action/" + x.id)}>
+            {role === "admin" &&
+              !x.inspection &&
+              ["Assigned", "Reopened", "In progress"].includes(x.status) && (
+                <button value="Request inspection">Request inspection</button>
               )}
-              <button value="Dispute">Dispute and reopen</button>
-            </>
-          )}
-        </form>
+            {role === "crew" && x.inspection && (
+              <>
+                <textarea
+                  name="note"
+                  required
+                  placeholder="Inspection findings and prevention plan"
+                />
+                <button value="Finish inspection">Record findings</button>
+              </>
+            )}
+            {((role === "crew" &&
+              !x.inspection &&
+              x.status !== "Human review") ||
+              (role === "reviewer" && x.status === "Human review")) &&
+              (["Assigned", "Reopened"].includes(x.status) ? (
+                <button value="Start work">Start work</button>
+              ) : x.status === "In progress" ? (
+                <>
+                  <label>
+                    After-repair photograph
+                    <input name="file" type="file" required accept="image/*" />
+                  </label>
+                  <textarea
+                    required
+                    name="note"
+                    placeholder="Completion remarks"
+                  />
+                  <button value="Complete repair">
+                    Submit for verification
+                  </button>
+                </>
+              ) : x.status === "Human review" ? (
+                <>
+                  <textarea
+                    name="note"
+                    required
+                    placeholder="Reviewer observations"
+                  />
+                  <button value="Approve">Approve repair</button>
+                  <button value="Reject">Reject and reopen</button>
+                </>
+              ) : null)}
+            {role === "citizen" &&
+              x.status === "Verified resolved" &&
+              x.mine && (
+                <>
+                  <textarea name="note" placeholder="Your feedback" />
+                  {!x.confirmedByMe && (
+                    <button value="Confirm">Confirm repair</button>
+                  )}
+                  <button value="Dispute">Dispute and reopen</button>
+                </>
+              )}
+          </form>
+        )}
         <h2>Case history</h2>
       </div>
       {logs(

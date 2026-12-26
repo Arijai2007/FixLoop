@@ -119,6 +119,8 @@ async function run(path, data) {
   if (path === "config") return { cats, demo: true };
   let r = data ? Object.fromEntries(data) : {};
   if (path === "access") {
+    if (!r.logout && !["admin", "crew", "reviewer"].includes(r.role))
+      throw Error("Select a role");
     role = r.logout ? "citizen" : r.role;
     sessionStorage.setItem("demoRole", role);
     return true;
@@ -128,8 +130,9 @@ async function run(path, data) {
   if (!rows) rows = seed();
   if (path === "issues") {
     for (const x of rows) {
+      x.sample = !x.mine;
       if (["Closed", "Verified resolved"].includes(x.status)) continue;
-      if (x.due < now() && !x.breach) {
+      if (x.due <= now() && !x.breach) {
         x.breach = true;
         log(x, "Escalation", "SLA breached · Supervisor review");
         changed = true;
@@ -151,28 +154,65 @@ async function run(path, data) {
       r.place.trim().length < 2
     )
       throw Error("Enter a description and location in citizen view");
-    let j = rules.findIndex((p) => p.test(r.desc));
-    if (j < 0) j = cats.indexOf(r.hint);
+    const j = cats.indexOf(r.hint);
+    if (
+      j < 0 ||
+      !Number.isInteger(Number(r.people)) ||
+      Number(r.people) < 1 ||
+      Number(r.people) > 100000 ||
+      r.desc.length > 800 ||
+      r.place.length > 100
+    )
+      throw Error("Select a category and enter 1–100,000 people.");
+    const conflict =
+      rules.some((p) => p.test(r.desc)) && !rules[j].test(r.desc);
+    const assets = (t) =>
+      Array.from(
+        t
+          .toLowerCase()
+          .matchAll(
+            /\b(?:pole|lamp|drain|manhole|gate|block|bin)\s*[-#]?\s*([a-z]?\d+)\b/g,
+          ),
+        (m) => m[1],
+      );
+    const ids = assets(r.desc);
+    const compatible = (y) => {
+      const prev = assets(y.reports[0].desc);
+      return !ids.length || !prev.length || prev.some((i) => ids.includes(i));
+    };
+
     let lat = Number(r.lat),
       lng = Number(r.lng);
-    if (Math.abs(lat) > 90 || Math.abs(lng) > 180)
+    if (
+      ![r.lat, r.lng].every(
+        (n) => n != null && String(n).trim() && Number.isFinite(Number(n)),
+      ) ||
+      Math.abs(lat) > 90 ||
+      Math.abs(lng) > 180
+    )
       throw Error("Invalid GPS coordinates");
     let nearby = rows.filter(
       (y) =>
         y.mine &&
         y.cat === cats[j] &&
+        compatible(y) &&
         111195 *
           Math.hypot(
             lat - y.lat,
             (lng - y.lng) * Math.cos((lat * Math.PI) / 180),
-          ) <
+          ) <=
           45,
     );
     x = nearby.find((y) => y.status !== "Closed");
     if (!x) {
       let zone = lat >= 28.67 ? "North" : "South";
       let count = (n) =>
-        rows.filter((y) => y.team === n && y.status !== "Closed").length;
+        rows.filter(
+          (y) =>
+            y.mine &&
+            y.team === n &&
+            !["Closed", "Verified resolved"].includes(y.status),
+        ).length;
       let team = [1, 2]
         .map((n) => teams[j] + " · " + zone + " " + n)
         .sort((a, b) => count(a) - count(b))[0];
@@ -195,6 +235,14 @@ async function run(path, data) {
       };
       rows.unshift(x);
     } else if (x.status === "Verified resolved") reopen(x);
+    if (conflict) {
+      x.inspection = true;
+      log(
+        x,
+        "Inspection",
+        "Category conflict · Check classification before completion",
+      );
+    }
     log(x, "Intake", x.cat + " · Local text rules");
     log(
       x,
@@ -205,7 +253,13 @@ async function run(path, data) {
     x.mine = true;
     x.reports.push(r);
     x.risk =
-      x.risk || /deep|danger|school|hospital|burst|blocked/i.test(r.desc);
+      x.risk ||
+      /\b(?:school|hospital|danger|accident|exposed|blocked|deep|burst|injur)/i.test(
+        r.desc.replace(
+          /\b(?:no|not|without)\s+(?:a\s+)?(?:danger|accident|exposed|blocked|deep|burst|injur\w*)\b/gi,
+          "",
+        ),
+      );
     x.factors = {
       Category: 20 + 5 * j,
       Hazard: x.risk ? 35 : 0,
@@ -231,6 +285,7 @@ async function run(path, data) {
     log(x, "Dispatch", "WO-" + x.id + " · " + x.team);
   } else {
     x = rows.find((y) => y.id === Number(path.split("/")[1]));
+    if (!x?.mine) throw Error("Read-only example. Submit a new report.");
     let a = r.act;
     if (
       role === "admin" &&
@@ -271,6 +326,8 @@ async function run(path, data) {
       x.status === "Human review" &&
       ["Approve", "Reject"].includes(a)
     ) {
+      if (a === "Approve" && x.inspection)
+        throw Error("Reject for inspection first.");
       if (a === "Approve") x.status = "Verified resolved";
       else reopen(x);
     } else if (

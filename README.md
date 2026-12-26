@@ -70,3 +70,11 @@ Run `VITE_SANDBOX=true npm run build` on Linux/macOS or set `$env:VITE_SANDBOX="
 ## Analytics dashboard
 
 Open Analytics to filter visible issues by creation time and department. Select a count, bar or status label to inspect the cases behind it. The volume chart splits the selected time window into eight equal intervals. Current workload excludes verified and closed cases. Average closure time uses only closed cases with valid timestamps.
+
+## Offline competition mode
+
+Run `npm ci` and `npm run presentation` once with dependencies available. Copy only `presentation/FixLoop.html` to the demo computer. Open that local file in Chromium with browser storage enabled. No server, API key, map tile download or online AI call is required for this mode. Hide examples and use the sample coordinates in the report form. Use the Staff access simulator to switch roles. Use fresh fictional data. Do not describe it as a live AI demonstration.
+
+Optional browser regression after building the presentation: install Python Playwright and Chromium, then run `python check_presentation.py`. CHROME_PATH may point to an existing Chromium executable. The test blocks networking and checks for attempted web requests. See [competition review](AUDIT.md) for the test matrix and limits.
+
+The submitted category controls routing. Conflicting model or keyword evidence requests inspection. High priority claims always require human review of the repair. A valid lower-priority model verdict must include consistent location and repair fields and a nonempty rationale. This contract is a consistency check, not proof.

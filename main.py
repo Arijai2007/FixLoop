@@ -182,6 +182,7 @@ def issues(req: Request):
     for x in rows:
         if not accounts.allowed(a, x):
             continue
+        x["sample"] = x["reports"][0]["owner"] == "sample"
         x["mine"] = any(r["owner"] == uid for r in x["reports"])
         if (
             not staff
@@ -191,6 +192,8 @@ def issues(req: Request):
             continue
         x["confirmedByMe"] = uid in x.pop("confirmed", [])
         if not staff:
+            if x["sample"]:
+                x["repairs"] = []
             x["reports"] = [r for r in x["reports"] if r["owner"] in (uid, "sample")]
             own = x["reports"][0]
             x.update(lat=own["lat"], lng=own["lng"], place=own["place"])
@@ -277,6 +280,8 @@ def action(
         x = con.execute(select(cases.c.info).where(cases.c.id == id)).scalar()
         if not x:
             raise HTTPException(404)
+        if x["reports"][0]["owner"] == "sample":
+            raise HTTPException(409, "Read-only example. Submit a fresh report.")
         a = actor(req)
         role = a["role"]
         note = note.strip()
@@ -293,6 +298,8 @@ def action(
                 raise HTTPException(
                     403, "Only reporting citizens can respond after verification"
                 )
+            if act == "Confirm" and uid in x.get("confirmed", []):
+                raise HTTPException(409, "Already confirmed")
             if act == "Dispute":
                 reopen(x, "Citizen dispute")
             else:
@@ -336,6 +343,8 @@ def action(
                 raise HTTPException(422, "Add your observations")
             if x["repairs"][-1].get("by") == a["name"]:
                 raise HTTPException(403, "Independent reviewer required")
+            if act == "Approve" and x.get("inspection"):
+                raise HTTPException(409, "Reject for inspection before approval")
             if act == "Approve":
                 x["status"] = "Verified resolved"
             else:
