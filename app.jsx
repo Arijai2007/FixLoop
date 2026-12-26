@@ -114,11 +114,21 @@ function App() {
     [err, error] = state(""),
     [pt, pick] = state(null),
     [filter, choose] = state("All");
-  const { rows, staff } = data;
-  const reload = () =>
-    api("issues")
-      .then(set)
-      .catch((e) => error(e.message));
+  const { rows, staff, role = "citizen" } = data;
+  const inFlight = useRef(false);
+  const generation = useRef(0);
+  const reload = async () => {
+    const n = ++generation.current;
+    try {
+      const result = await api("issues");
+      if (generation.current === n) set(result);
+    } catch (e) {
+      if (generation.current === n) {
+        set({ rows: [] });
+        error(e.message);
+      }
+    }
+  };
   effect(() => {
     reload();
     let t = setInterval(reload, 12000);
@@ -166,6 +176,8 @@ function App() {
     .sort((a, b) => b.at - a.at);
   async function send(e, path) {
     e.preventDefault();
+    if (inFlight.current) return;
+    inFlight.current = true;
     wait(true);
     error("");
     const body = new FormData(e.target);
@@ -174,11 +186,16 @@ function App() {
     if (!body.get("file")?.size) body.delete("file");
     try {
       let id = await api(path, body);
-      await reload();
       show(id === true ? null : id);
+      if (id === true) {
+        set({ rows: [] });
+        nav("Overview");
+      }
+      await reload();
     } catch (e) {
       error(e.message);
     } finally {
+      inFlight.current = false;
       wait(false);
     }
   }
@@ -186,7 +203,8 @@ function App() {
     return events.map((e, i) => (
       <button className="event" key={i} onClick={() => show(e.id)}>
         <span>
-          <b>{e.agent}</b> · FL-{e.id} <small>{date(e.at)}</small>
+          <b>{e.agent}</b>
+          {e.actor && " · " + e.actor} · FL-{e.id} <small>{date(e.at)}</small>
           <p>{e.msg}</p>
         </span>
       </button>
@@ -316,7 +334,9 @@ function App() {
         <header>
           <span>
             <MapPin /> Ghaziabad &nbsp; / &nbsp;{" "}
-            {staff ? "Operations" : "Citizen portal"}
+            {staff
+              ? role.toUpperCase() + " " + (data.department || "")
+              : "Citizen portal"}
           </span>
           <div className="flex gap-4">
             <button title="Refresh" onClick={reload}>
@@ -337,16 +357,21 @@ function App() {
                   : "Civic overview"
                 : page}
             </h1>
-            <button className="primary" onClick={() => show("Report an issue")}>
-              <Plus />
-              Report an issue
-            </button>
+            {!staff && (
+              <button
+                className="primary"
+                onClick={() => show("Report an issue")}
+              >
+                <Plus />
+                Report an issue
+              </button>
+            )}
           </div>
-          {config.demo && (
+          {(config.demo || config.seeded) && (
             <p className="-mt-3">
               {sandbox
-                ? "Browser demo · Reports saved locally · Manual repair review"
-                : "Demo workspace · Sample incidents and submitted reports"}
+                ? "Local demo · Simulated roles · Use fictional data only"
+                : "Sample incidents enabled · Use fictional data only"}
             </p>
           )}
           {err && !modal && <p className="red">{err}</p>}
@@ -374,6 +399,38 @@ function App() {
                 </article>
               ))}
             </div>
+          )}
+          {page === "Overview" && pending.length > 0 && (
+            <article className="p-5">
+              <h2>Needs attention</h2>
+              {pending
+                .slice()
+                .sort(
+                  (a, b) =>
+                    Number(!!b.inspection) - Number(!!a.inspection) ||
+                    Number(b.repeat || false) - Number(a.repeat || false) ||
+                    a.due - b.due,
+                )
+                .slice(0, 3)
+                .map((x) => (
+                  <button
+                    className="event"
+                    key={x.id}
+                    onClick={() => show(x.id)}
+                  >
+                    FL-{x.id} · {x.place} ·{" "}
+                    {x.inspection
+                      ? "Inspection due"
+                      : x.repeat
+                        ? "Repeat within 30 days"
+                        : x.status === "Human review"
+                          ? "Review evidence"
+                          : x.breach
+                            ? "Overdue"
+                            : "Due " + date(x.due)}
+                  </button>
+                ))}
+            </article>
           )}
           {page === "Overview" ? (
             <>
@@ -457,18 +514,31 @@ function App() {
                 <form onSubmit={(e) => send(e, "access")}>
                   {staff ? (
                     <input type="hidden" name="logout" value="true" />
-                  ) : config.demo ? (
-                    <p>
-                      Demo staff can manage all sample and submitted issues. Use
-                      fictional data only.
-                    </p>
+                  ) : sandbox ? (
+                    <label>
+                      Simulate a role
+                      <select name="role">
+                        <option value="crew">Repair crew</option>
+                        <option value="reviewer">Independent reviewer</option>
+                        <option value="admin">Operations admin</option>
+                      </select>
+                    </label>
                   ) : (
-                    <input
-                      required
-                      name="password"
-                      type="password"
-                      placeholder="Staff password"
-                    />
+                    <>
+                      <input
+                        required
+                        name="username"
+                        autoComplete="username"
+                        placeholder="Staff username"
+                      />
+                      <input
+                        required
+                        name="password"
+                        type="password"
+                        autoComplete="current-password"
+                        placeholder="Staff password"
+                      />
+                    </>
                   )}
                   <button className="primary">
                     {staff
@@ -477,7 +547,9 @@ function App() {
                   </button>
                 </form>
               ) : selected ? (
-                <Detail {...{ selected, staff, send, logs, show }} />
+                <Detail {...{ selected, role, send, logs, show }} />
+              ) : modal !== "Report an issue" ? (
+                <p>Case unavailable. Refresh or check your role.</p>
               ) : (
                 <form onSubmit={(e) => send(e, "report")}>
                   <label>
@@ -525,13 +597,18 @@ function App() {
                   <button
                     type="button"
                     onClick={() =>
-                      navigator.geolocation.getCurrentPosition(
-                        (r) => pick([r.coords.latitude, r.coords.longitude]),
-                        () =>
-                          error(
-                            "GPS unavailable. Click the map or enter coordinates.",
-                          ),
-                      )
+                      navigator.geolocation
+                        ? navigator.geolocation.getCurrentPosition(
+                            (r) =>
+                              pick([r.coords.latitude, r.coords.longitude]),
+                            () =>
+                              error(
+                                "GPS unavailable. Click the map or enter coordinates.",
+                              ),
+                          )
+                        : error(
+                            "GPS unavailable. Tap the map or enter coordinates.",
+                          )
                     }
                   >
                     <Navigation />
@@ -550,6 +627,8 @@ function App() {
                         key={k}
                         name={k}
                         type="number"
+                        min={i ? -180 : -90}
+                        max={i ? 180 : 90}
                         step="any"
                         required
                         placeholder={i ? "Longitude" : "Latitude"}
@@ -579,7 +658,7 @@ function App() {
     </>
   );
 }
-function Detail({ selected: x, staff, send, logs, show }) {
+function Detail({ selected: x, role, send, logs, show }) {
   return (
     <>
       <div className="grid gap-3">
@@ -602,6 +681,23 @@ function Detail({ selected: x, staff, send, logs, show }) {
         <p>
           Deadline {date(x.due)} {x.breach && "· Escalated"}
         </p>
+        {x.factors && (
+          <details open>
+            <summary>Why this priority?</summary>
+            {Object.entries(x.factors)
+              .filter(([, n]) => n)
+              .map(([k, n]) => (
+                <div key={k} className="flex justify-between py-1">
+                  <span>{k}</span>
+                  <b>+{n}</b>
+                </div>
+              ))}
+            <small>Score capped at 100 · Medium from 30 · High from 55</small>
+          </details>
+        )}
+        {x.inspection && (
+          <b>Root-cause inspection required before repair submission</b>
+        )}
         {[...x.reports, ...x.repairs].map((r, i) => (
           <div key={i}>
             <b>{i < x.reports.length ? "Report" : "Repair"}</b>
@@ -615,7 +711,23 @@ function Detail({ selected: x, staff, send, logs, show }) {
           </div>
         ))}
         <form key={x.status} onSubmit={(e) => send(e, "action/" + x.id)}>
-          {staff &&
+          {role === "admin" &&
+            !x.inspection &&
+            ["Assigned", "Reopened", "In progress"].includes(x.status) && (
+              <button value="Request inspection">Request inspection</button>
+            )}
+          {role === "crew" && x.inspection && (
+            <>
+              <textarea
+                name="note"
+                required
+                placeholder="Inspection findings and prevention plan"
+              />
+              <button value="Finish inspection">Record findings</button>
+            </>
+          )}
+          {((role === "crew" && !x.inspection && x.status !== "Human review") ||
+            (role === "reviewer" && x.status === "Human review")) &&
             (["Assigned", "Reopened"].includes(x.status) ? (
               <button value="Start work">Start work</button>
             ) : x.status === "In progress" ? (
@@ -642,7 +754,7 @@ function Detail({ selected: x, staff, send, logs, show }) {
                 <button value="Reject">Reject and reopen</button>
               </>
             ) : null)}
-          {x.status === "Verified resolved" && x.mine && (
+          {role === "citizen" && x.status === "Verified resolved" && x.mine && (
             <>
               <textarea name="note" placeholder="Your feedback" />
               {!x.confirmedByMe && (
@@ -663,7 +775,12 @@ function Detail({ selected: x, staff, send, logs, show }) {
     </>
   );
 }
-api("config").then((c) => {
-  config = c;
-  createRoot(document.querySelector("#root")).render(<App />);
-});
+api("config")
+  .then((c) => {
+    config = c;
+    createRoot(document.querySelector("#root")).render(<App />);
+  })
+  .catch(() => {
+    document.querySelector("#root").textContent =
+      "FixLoop could not start. Check your connection and refresh.";
+  });

@@ -54,12 +54,14 @@ def store(file, repair=False):
     else:
         try:
             im = Image.open(io.BytesIO(data))
-            assert (
+            if not (
                 im.format in ["JPEG", "PNG", "WEBP"]
                 and im.width * im.height <= 24000000
-            )
+            ):
+                raise ValueError("Invalid image")
             ext = "." + im.format.lower()
             im.verify()
+            Image.open(io.BytesIO(data)).load()
         except Exception:
             raise HTTPException(422, "Choose a JPEG, PNG, WebP or report MP4")
     name = secrets.token_hex(16) + ext
@@ -218,11 +220,13 @@ def match(s):
     prior = False
     for row in con.execute(q):
         y = row.info
+        if (r["owner"] == "sample") != (y["reports"][0]["owner"] == "sample"):
+            continue
         d = distance(r, y)
         if c != y["cat"] or d > 45:
             continue
         if y["status"] == "Closed":
-            prior = True
+            prior |= now() - y.get("closedAt", y["created"]) <= 30 * 86400
             continue
         both = neural and y.get("model") == env("EMBEDDING_MODEL")
         left, right = (
@@ -268,15 +272,17 @@ def match(s):
 def priority(s):
     x = s["x"]
     x["count"] = len(set(r["owner"] for r in x["reports"]))
-    score = min(
-        100,
-        20
-        + 10 * cats.index(x["cat"]) // 2
-        + 35 * s["risk"]
-        + 15 * x["repeat"]
-        + 10 * (x["count"] - 1)
-        + min(25, max(r["people"] for r in x["reports"]) // 4),
-    )
+    x["risk"] = bool(x.get("risk") or s["risk"])
+    factors = {
+        "Category": 20 + 5 * cats.index(x["cat"]),
+        "Hazard": 35 * int(x["risk"]),
+        "Recent recurrence": 15 * int(x["repeat"]),
+        "Additional citizens": 10 * (x["count"] - 1),
+        "Estimated impact": min(25, max(r["people"] for r in x["reports"]) // 4),
+    }
+    score = min(100, sum(factors.values()))
+    if score >= x.get("score", 0):
+        x["factors"] = factors
     x["score"] = max(score, x.get("score", 0))
     x["priority"] = (
         "High" if x["score"] >= 55 else "Medium" if x["score"] >= 30 else "Low"
@@ -324,8 +330,21 @@ def reopen(x, reason):
 
 def verify(s):
     x = s["x"]
-    before = x["reports"][0]["file"]
+    before = next((r["file"] for r in x["reports"] if r["file"]), "")
     after = x["repairs"][-1]["file"]
+    try:
+        submitted = read(after)
+        identical = any(
+            r["file"] and read(r["file"]) == submitted for r in x["reports"]
+        )
+    except Exception:
+        x["status"] = "Human review"
+        log(x, "Verification", "Evidence unavailable. Inspect before approving.")
+        return s
+    if identical:
+        reopen(x, "Identical before and after evidence")
+        log(x, "Verification", "A fresh repair photo is required")
+        return s
     a = (
         ask(
             "Compare first original and second repair evidence for "

@@ -22,7 +22,7 @@ const rules = [
 ];
 const now = () => Date.now() / 1000;
 const log = (x, agent, msg) => x.events.push({ agent, msg, at: now() });
-let staff = sessionStorage.getItem("staff") === "yes";
+let role = sessionStorage.getItem("demoRole") || "citizen";
 let rows;
 const db = new Promise((resolve, reject) => {
   const req = indexedDB.open("fixloop-local", 1);
@@ -108,6 +108,7 @@ async function media(f) {
 function reopen(x) {
   Object.assign(x, {
     status: "Reopened",
+    cycle: now(),
     due: now() + 21600,
     breach: false,
     reminded: false,
@@ -118,8 +119,8 @@ async function run(path, data) {
   if (path === "config") return { cats, demo: true };
   let r = data ? Object.fromEntries(data) : {};
   if (path === "access") {
-    staff = !r.logout;
-    sessionStorage.setItem("staff", staff ? "yes" : "no");
+    role = r.logout ? "citizen" : r.role;
+    sessionStorage.setItem("demoRole", role);
     return true;
   }
   rows = await storage(false);
@@ -139,11 +140,17 @@ async function run(path, data) {
       }
     }
     if (changed) await storage(true);
-    return { staff, rows };
+    return { role, staff: role !== "citizen", rows };
   }
   r.file = await media(r.file);
   let x;
   if (path === "report") {
+    if (
+      role !== "citizen" ||
+      r.desc.trim().length < 5 ||
+      r.place.trim().length < 2
+    )
+      throw Error("Enter a description and location in citizen view");
     let j = rules.findIndex((p) => p.test(r.desc));
     if (j < 0) j = cats.indexOf(r.hint);
     let lat = Number(r.lat),
@@ -152,6 +159,7 @@ async function run(path, data) {
       throw Error("Invalid GPS coordinates");
     let nearby = rows.filter(
       (y) =>
+        y.mine &&
         y.cat === cats[j] &&
         111195 *
           Math.hypot(
@@ -180,7 +188,9 @@ async function run(path, data) {
         reports: [],
         repairs: [],
         count: 0,
-        repeat: !!nearby.length,
+        repeat: nearby.some(
+          (y) => now() - (y.closedAt || y.created) <= 30 * 86400,
+        ),
         status: "Assigned",
       };
       rows.unshift(x);
@@ -194,22 +204,28 @@ async function run(path, data) {
     if (!x.mine) x.count++;
     x.mine = true;
     x.reports.push(r);
-    x.score = Math.max(
-      x.score || 0,
-      Math.min(
-        100,
-        20 +
-          5 * j +
-          Math.min(25, Math.floor(r.people / 4)) +
-          35 * /deep|danger|school|hospital|burst|blocked/i.test(r.desc) +
-          15 * Boolean(x.repeat) +
-          10 * (x.count - 1),
+    x.risk =
+      x.risk || /deep|danger|school|hospital|burst|blocked/i.test(r.desc);
+    x.factors = {
+      Category: 20 + 5 * j,
+      Hazard: x.risk ? 35 : 0,
+      "Recent recurrence": x.repeat ? 15 : 0,
+      "Estimated impact": Math.min(
+        25,
+        Math.floor(
+          Math.max(...x.reports.map((y) => Number(y.people) || 1)) / 4,
+        ),
       ),
+    };
+    x.score = Math.min(
+      100,
+      Object.values(x.factors).reduce((a, b) => a + b, 0),
     );
     x.priority = x.score >= 55 ? "High" : x.score >= 30 ? "Medium" : "Low";
     x.due = Math.min(
       x.due || Infinity,
-      now() + 3600 * { High: 6, Medium: 24, Low: 72 }[x.priority],
+      (x.cycle || x.created) +
+        3600 * { High: 6, Medium: 24, Low: 72 }[x.priority],
     );
     log(x, "Priority", x.priority + " · " + x.score + "/100");
     log(x, "Dispatch", "WO-" + x.id + " · " + x.team);
@@ -217,38 +233,60 @@ async function run(path, data) {
     x = rows.find((y) => y.id === Number(path.split("/")[1]));
     let a = r.act;
     if (
-      staff &&
+      role === "admin" &&
+      a === "Request inspection" &&
+      !x.inspection &&
+      ["Assigned", "Reopened", "In progress"].includes(x.status)
+    )
+      x.inspection = true;
+    else if (
+      role === "crew" &&
+      a === "Finish inspection" &&
+      x.inspection &&
+      r.note.trim()
+    )
+      x.inspection = false;
+    else if (
+      role === "crew" &&
       a === "Start work" &&
       ["Assigned", "Reopened"].includes(x.status)
     )
       x.status = "In progress";
     else if (
-      staff &&
+      role === "crew" &&
+      !x.inspection &&
       a === "Complete repair" &&
       x.status === "In progress" &&
       r.file.startsWith("data:image/") &&
       r.note.trim()
     ) {
       x.repairs.push({ desc: r.note, file: r.file });
-      x.status = "Human review";
+      if (x.reports.some((y) => y.file === r.file)) {
+        reopen(x);
+        log(x, "Verification", "Identical photo. Upload fresh evidence.");
+      } else x.status = "Human review";
     } else if (
-      staff &&
+      role === "reviewer" &&
+      r.note.trim() &&
       x.status === "Human review" &&
       ["Approve", "Reject"].includes(a)
     ) {
       if (a === "Approve") x.status = "Verified resolved";
       else reopen(x);
     } else if (
+      role === "citizen" &&
       x.mine &&
       x.status === "Verified resolved" &&
       ["Confirm", "Dispute"].includes(a)
     ) {
-      if (a === "Confirm") x.status = "Closed";
-      else reopen(x);
+      if (a === "Confirm") {
+        x.status = "Closed";
+        x.closedAt = now();
+      } else reopen(x);
     } else throw Error("Refresh the case and check your evidence.");
     log(
       x,
-      ["Confirm", "Dispute"].includes(a) ? "Citizen" : "Staff",
+      ["Confirm", "Dispute"].includes(a) ? "Citizen" : role,
       a + " · " + (r.note || x.status),
     );
   }

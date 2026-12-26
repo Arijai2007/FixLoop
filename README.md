@@ -21,26 +21,47 @@ Alternatively run:
 For a Docker host set PORT, attach persistent writable storage at /app/data and use one process. Pass configuration through environment variables or use --env-file .env locally. The Dockerfile serves the React bundle and REST API on the same origin.
 
 ## Configuration
-Copy .env.example to .env. Never commit keys. Defaults enable an open, fictional Ghaziabad sandbox. Use fictional reports and media only.
+Copy .env.example to .env. Never commit keys. Defaults show fictional Ghaziabad cases. Staff access starts locked. Use fictional reports and media only.
 
-- ADMIN_PASSWORD protects the staff view. Blank allows everyone to enter demo staff mode. Set a strong value before hosting. SEED=0 skips sample cases on a new database.
+- SECURE_COOKIES=1 requires HTTPS for session cookies. Set this behind a TLS proxy. The old ADMIN_PASSWORD option is retired. SEED=0 skips sample cases on a new database.
 - Leaflet and OpenStreetMap need no API key. Use GPS on HTTPS or localhost, tap the map, or enter coordinates. For large-scale use configure a dedicated tile provider.
 - VISION_KEY enables server-side Gemini intake and comparison. Set VISION_MODEL to an available multimodal model. EMBEDDING_MODEL optionally names a Gemini embedding model supporting 256 dimensions. With these enabled text and evidence may be transmitted to Google. Maps receive marker coordinates. Obtain consent before using real data.
 - DATABASE_URL accepts postgresql+psycopg://user:password@host/db with pgvector installed and vector extension enabled or creation privileges. Defaults to SQLite. Each master stores a JSON case history and a vector. S3_BUCKET plus standard AWS credentials and optional S3_ENDPOINT enable private object storage. Otherwise uploads stay under data. Keep the signing secret there persistent.
 - OFFLINE_TEAMS accepts comma-separated crew identifiers such as North 2,South 1. The two service zones split at latitude 28.67 for demonstration. Replace with city boundaries and actual rosters before field use.
 
+## Staff setup and permissions
+
+Run these commands from the app directory on the API host. Each prompts for a separate password (12–128 characters). In Docker run them via `docker exec -it <container> python accounts.py ...` with the same persistent data volume.
+
+    python accounts.py supervisor admin
+    python accounts.py roadcrew crew --department "Public Works"
+    python accounts.py inspector reviewer
+
+Use `python accounts.py --help` to list department names. Running the command again rotates access. Use `python accounts.py roadcrew disable` to revoke it. Only the server operator can provision accounts. Keep data/accounts private. Accounts use salted scrypt hashes. Sessions expire in eight hours, on logout, account changes or server restart. Failed login attempts are throttled per client IP. Run a single worker.
+
+| Role | Access |
+| --- | --- |
+| Citizen | Submit, view own reports and shared repair photos, confirm or dispute verified work |
+| Crew | View assigned department cases and evidence, document inspections, start and submit repairs |
+| Reviewer | View cases and evidence across departments, approve or reject manual reviews with notes |
+| Admin | Monitor all departments and request root-cause inspections, without crew or approval powers |
+
+Staff must exit staff mode for citizen actions. Sample records are separate from real reports. Staff action history includes account names only in staff views. The static browser demo has a role simulator, no accounts and no security boundary. Test real RBAC using the API build.
+
 ## Three-minute walkthrough
-1. Report a deep pothole near a school with a photo, location and impact estimate. Repeat at the same point. Show the matching log and the single work order. A second browser profile counts as another citizen.
-2. Enter Staff access. Show priority, map, crew and the overdue sample in SLA monitor. Open the new case and start work. Attach a repair photo and remarks.
-3. Without a model, approve or reject after reviewing evidence. With vision, an uncertain result goes to a reviewer. A rejection requests rework. Return to citizen mode and dispute a verified repair, then repeat with good evidence and confirm. All linked reporting sessions must confirm for closure.
-4. Report the same issue again after closure to show the recurrence flag. Open Analytics and Activity log.
+
+1. Report a deep pothole near a school with a photo. Submit it again at the same point. Show the single work order, matched reports and priority breakdown.
+2. Sign in as supervisor and request an inspection. Switch to the road crew, document findings, start work and submit the original photo as a repair. The case reopens. Start again and attach fresh evidence.
+3. Without vision, sign in as reviewer and approve after comparing photos. Return to citizen mode and confirm. File a new report nearby to see the 30-day recurrence flag in Needs attention. The demo simulates the same roles under Staff access.
+
+Run `npm test` for the IndexedDB simulation and `python -m pytest -q` for API tests after building. The JavaScript test uses an in-memory IndexedDB implementation.
 
 ## Implementation and boundaries
 React, Tailwind and FastAPI expose the dashboard, signed citizen browser sessions, staff access, uploads and in-app inbox. LangGraph runs intake → matching → priority → dispatch, plus verification on repair submission. GET /docs shows API routes. The process scans deadlines every 30 seconds and the UI refreshes every 12 seconds. Reminders and supervisor escalations appear in the shared staff inbox. No external municipal tickets, email or SMS are sent.
 
 Matching checks category and 45 m proximity, then cosine similarity. Without model access it uses normalized hashed keywords and category synonyms. Priority uses risk terms, category, report count, affected population and recurrence. Example deadlines are 6/24/72 hours. Assignment chooses the least loaded available crew. Reopened work gets six hours. The local fallback uses text and citizen category only. Missing or inconclusive visual evidence requires human review.
 
-This is a single-process prototype. Case matching scans records, writes serialize and role authentication is simplified. Demo data is synthetic. Automated verdicts and matches can be wrong. Before public civic use add verified accounts, department isolation, audit and retention controls, rate limits, upload scanning, location privacy, durable scheduling, and validated municipal policies. Browser sessions cannot be recovered if cookies are cleared.
+This is a single-process prototype. Case matching scans records, writes serialize and role authentication is simplified. Demo data is synthetic. Automated verdicts and matches can be wrong. Before public civic use add recoverable citizen accounts, tamper-resistant audit and retention controls, report rate limits, upload scanning, location privacy, durable scheduling, and validated municipal policies. Browser sessions cannot be recovered if cookies are cleared.
 
 ## Static hackathon demo
 

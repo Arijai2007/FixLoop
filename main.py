@@ -1,3 +1,4 @@
+import accounts
 from engine import *
 from fastapi import FastAPI, Request, Response, Form, UploadFile
 from fastapi.staticfiles import StaticFiles
@@ -81,20 +82,38 @@ app = FastAPI(lifespan=life)
 
 def user(req):
     uid = req.cookies.get("citizen", "")
-    if not uid or not secrets.compare_digest(sign(uid), req.cookies.get("sig", "")):
+    if not re.fullmatch("[a-f0-9]{32}", uid) or not secrets.compare_digest(
+        sign(uid).encode(), req.cookies.get("sig", "").encode()
+    ):
         raise HTTPException(401, "Refresh to restore your session")
     return uid
 
 
-def admin(req):
-    return req.cookies.get("staff") == sign("staff:" + user(req))
+def actor(req):
+    return accounts.identity(req.cookies.get("staff"), user(req))
+
+
+def secure(req):
+    return req.url.scheme == "https" or env("SECURE_COOKIES") == "1"
 
 
 @app.middleware("http")
 async def guard(req, call):
     if req.method == "POST" and req.headers.get("X-FixLoop") != "1":
         return Response(status_code=403)
+    if req.method == "POST":
+        length = req.headers.get("content-length", "")
+        if (
+            not length.isdecimal()
+            or len(length) > 10
+            or req.headers.get("transfer-encoding")
+        ):
+            return Response(status_code=411)
+        if int(length) > 13 * 1024**2:
+            return Response(status_code=413)
     res = await call(req)
+    res.headers["X-Content-Type-Options"] = "nosniff"
+    res.headers["X-Frame-Options"] = "DENY"
     res.headers["Cache-Control"] = "private, no-store"
     return res
 
@@ -106,9 +125,17 @@ def config(req: Request, res: Response):
     except HTTPException:
         uid = secrets.token_hex(16)
         for k, v in [("citizen", uid), ("sig", sign(uid))]:
-            res.set_cookie(k, v, httponly=True, samesite="strict", max_age=31536000)
+            res.set_cookie(
+                k,
+                v,
+                httponly=True,
+                samesite="strict",
+                secure=secure(req),
+                max_age=31536000,
+            )
     return dict(
-        demo=not env("ADMIN_PASSWORD"),
+        demo=False,
+        seeded=env("SEED", "1") == "1",
         vision=bool(env("VISION_KEY")),
         cats=cats,
     )
@@ -116,27 +143,35 @@ def config(req: Request, res: Response):
 
 @app.post("/api/access")
 def access(
-    req: Request, res: Response, password: str = Form(""), logout: bool = Form(False)
+    req: Request,
+    res: Response,
+    username: str = Form("", max_length=48),
+    password: str = Form("", max_length=128),
+    logout: bool = Form(False),
 ):
     if logout:
+        accounts.logout(req.cookies.get("staff"))
         res.delete_cookie("staff")
-    elif secrets.compare_digest(password.encode(), env("ADMIN_PASSWORD", "").encode()):
+    else:
+        token = accounts.login(
+            username, password, user(req), req.client.host if req.client else "unknown"
+        )
         res.set_cookie(
             "staff",
-            sign("staff:" + user(req)),
+            token,
             httponly=True,
+            secure=secure(req),
             samesite="strict",
             max_age=28800,
         )
-    else:
-        raise HTTPException(403, "Incorrect password")
     return True
 
 
 @app.get("/api/issues")
 def issues(req: Request):
     uid = user(req)
-    staff = admin(req)
+    a = actor(req)
+    staff = a["role"] != "citizen"
     with db.connect() as con:
         rows = (
             con.execute(select(cases.c.info).order_by(cases.c.id.desc()))
@@ -145,16 +180,42 @@ def issues(req: Request):
         )
     out = []
     for x in rows:
+        if not accounts.allowed(a, x):
+            continue
         x["mine"] = any(r["owner"] == uid for r in x["reports"])
-        if not staff and not x["mine"] and x["reports"][0]["owner"] != "sample":
+        if (
+            not staff
+            and not x["mine"]
+            and any(r["owner"] != "sample" for r in x["reports"])
+        ):
             continue
         x["confirmedByMe"] = uid in x.pop("confirmed", [])
         if not staff:
             x["reports"] = [r for r in x["reports"] if r["owner"] in (uid, "sample")]
+            own = x["reports"][0]
+            x.update(lat=own["lat"], lng=own["lng"], place=own["place"])
+            for event in x["events"]:
+                event.pop("actor", None)
+                if event["agent"] in (
+                    "Citizen",
+                    "Reviewer",
+                    "Intake",
+                    "Verification",
+                    "Inspection",
+                ):
+                    event["msg"] = (
+                        event["msg"].split(" · ")[0]
+                        if event["agent"] != "Reviewer"
+                        else "Review recorded"
+                    )
+            for repair in x["repairs"]:
+                repair["desc"] = "Repair evidence"
         for r in x["reports"]:
             r.pop("owner")
+        for r in x["repairs"]:
+            r.pop("by", None)
         out.append(x)
-    return dict(staff=staff, rows=out)
+    return dict(staff=staff, role=a["role"], department=a["department"], rows=out)
 
 
 @app.get("/api/media/{name}")
@@ -180,6 +241,11 @@ def report(
     hint: str = Form(),
     file: UploadFile | None = None,
 ):
+    if actor(req)["role"] != "citizen":
+        raise HTTPException(403, "Switch to citizen mode to report")
+    desc, place = desc.strip(), place.strip()
+    if len(desc) < 5 or len(place) < 2:
+        raise HTTPException(422, "Add a description and location")
     if hint not in cats:
         raise HTTPException(422, "Choose category")
     r = dict(
@@ -211,10 +277,18 @@ def action(
         x = con.execute(select(cases.c.info).where(cases.c.id == id)).scalar()
         if not x:
             raise HTTPException(404)
+        a = actor(req)
+        role = a["role"]
+        note = note.strip()
+        if not accounts.allowed(a, x):
+            raise HTTPException(404)
+        start = len(x["events"])
         state = x["status"]
         if act in ["Confirm", "Dispute"]:
-            if state != "Verified resolved" or not any(
-                r["owner"] == uid for r in x["reports"]
+            if (
+                role != "citizen"
+                or state != "Verified resolved"
+                or not any(r["owner"] == uid for r in x["reports"])
             ):
                 raise HTTPException(
                     403, "Only reporting citizens can respond after verification"
@@ -227,22 +301,41 @@ def action(
                     "sample"
                 }:
                     x["status"] = "Closed"
+                    x["closedAt"] = now()
             log(x, "Citizen", act + " · " + note)
-        elif not admin(req):
-            raise HTTPException(403, "Staff access required")
+        elif (
+            act == "Request inspection"
+            and role == "admin"
+            and state in ("Assigned", "Reopened", "In progress")
+            and not x.get("inspection")
+        ):
+            x["inspection"] = True
+            log(x, "Inspection", "Supervisor requested a root-cause inspection")
+        elif act in ("Approve", "Reject") and role != "reviewer":
+            raise HTTPException(403, "Reviewer required")
+        elif act not in ("Approve", "Reject") and role != "crew":
+            raise HTTPException(403, "Assigned department crew required")
+        elif act == "Finish inspection" and x.get("inspection") and note:
+            x["inspection"] = False
+            log(x, "Inspection", "Inspection completed · " + note)
         elif act == "Start work" and state in ["Assigned", "Reopened"]:
             x["status"] = "In progress"
             log(x, "Crew", "Work started")
         elif (
             act == "Complete repair"
+            and not x.get("inspection")
             and state == "In progress"
             and file
             and note.strip()
         ):
-            x["repairs"].append(dict(file=store(file, True), desc=note))
+            x["repairs"].append(dict(file=store(file, True), desc=note, by=a["name"]))
             log(x, "Crew", "Repair submitted")
             review.invoke(dict(x=x))
         elif state == "Human review" and act in ("Approve", "Reject"):
+            if not note:
+                raise HTTPException(422, "Add your observations")
+            if x["repairs"][-1].get("by") == a["name"]:
+                raise HTTPException(403, "Independent reviewer required")
             if act == "Approve":
                 x["status"] = "Verified resolved"
             else:
@@ -250,6 +343,9 @@ def action(
             log(x, "Reviewer", act + " · " + note)
         else:
             raise HTTPException(409, "Refresh and check required evidence and remarks")
+        if role != "citizen":
+            for event in x["events"][start:]:
+                event["actor"] = a["name"]
         save(con, x)
     return id
 

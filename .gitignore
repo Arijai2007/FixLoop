@@ -5,3 +5,6 @@ data/
 __pycache__/
 .venv/
 .pytest_cache/
+
+hosted/
+.ruff_cache/
