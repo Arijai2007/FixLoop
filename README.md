@@ -13,6 +13,15 @@ Choose Citizen to register with a fictional username and a unique test password 
 
 Select Local rules to inspect matching, priority thresholds and deadlines. Refresh reloads configuration and reports, with a timestamp or error. After building, run `python check_portal.py` with Playwright and Chromium installed to test mobile login, logout, access modes and refresh recovery against a temporary server.
 
+## Map and supervisor walkthrough
+
+1. Select **Change location**, use GPS, enter coordinates or search for a public locality, and confirm the pin. The map opens there. Named city shortcuts are approximate. Refine them by dragging the pin.
+2. Choose **Report an issue** and describe a pothole. Verify the suggested category and position. Nearby active reports visible to you within 100 m are highlighted before submission. The separate duplicate check uses 45 m and content similarity.
+3. Submitting opens the saved case on the issue map. Use the category filter or **Fit all**. The map respects the same access limits as the report list. Citizens see their own reports and optional examples. The list remains usable if tiles fail.
+4. Sign in under **Staff** as a provisioned supervisor. **Admin queue** excludes samples. Request inspection or escalate an active repair with an explanation. An escalation caps the remaining deadline at two hours and never extends an earlier deadline. It does not contact a municipality.
+
+The API sends explicit public place queries to OpenStreetMap Nominatim, caches results in memory and limits upstream lookups to one per 1.1 seconds per process. Set GEOCODER_URL to a compatible search endpoint for dedicated hosting. Do not search for private addresses. Tiles and remote search require internet access. The skeleton street drawing on the sign-in page is illustrative.
+
 ## Run locally
 Use Node 22+, Python 3.12 and a virtual environment. From the repository root run:
 

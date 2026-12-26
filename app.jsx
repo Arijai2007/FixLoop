@@ -61,83 +61,400 @@ async function api(path, data) {
   }
   return res.json();
 }
-function Geo({ rows, onSelect, point, pick }) {
-  const ref = useRef();
-  const [failed, setFailed] = state(false);
+const localPlaces = [
+  ["Ghaziabad", 28.666, 77.425],
+  ["Raj Nagar, Ghaziabad", 28.6751, 77.4421],
+  ["Noida", 28.5355, 77.391],
+  ["New Delhi", 28.6139, 77.209],
+  ["Delhi", 28.6517, 77.2219],
+  ["Mumbai", 19.076, 72.8777],
+  ["Bengaluru", 12.9716, 77.5946],
+  ["Bangalore", 12.9716, 77.5946],
+  ["Kolkata", 22.5726, 88.3639],
+  ["Chennai", 13.0827, 80.2707],
+  ["Hyderabad", 17.385, 78.4867],
+  ["Pune", 18.5204, 73.8567],
+  ["Jaipur", 26.9124, 75.7873],
+  ["Gurugram", 28.4595, 77.0266],
+].map(([label, lat, lng]) => ({ label, lat, lng }));
+const coords = (p) => p.map((v) => Number(v).toFixed(5)).join(", ");
+function validPoint(p) {
+  return (
+    p?.length === 2 &&
+    p.every(
+      (v, i) =>
+        String(v).trim() !== "" &&
+        Number.isFinite(+v) &&
+        Math.abs(+v) <= (i ? 180 : 90),
+    )
+  );
+}
+function issueName(x) {
+  return x.cat === "Road damage" &&
+    x.reports?.some((r) => /pothole/i.test(r.desc))
+    ? "Pothole"
+    : x.cat;
+}
+function Geo({ rows, onSelect, point, pick, focus, recenter }) {
+  const ref = useRef(),
+    instance = useRef(),
+    actions = useRef(),
+    [failed, fail] = state(false);
+  actions.current = { onSelect, pick };
   effect(() => {
-    if (offline || failed) return;
-    const home = point || [28.666, 77.425];
+    if (offline) return;
     const map = L.map(ref.current, { scrollWheelZoom: false }).setView(
-      home,
-      point ? 16 : 12,
+      [28.666, 77.425],
+      12,
     );
+    instance.current = map;
+    let loaded = 0;
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 19,
       attribution:
         '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
     })
-      .on("tileerror", () => setFailed(true))
-      .addTo(map);
-    if (pick) map.on("click", (e) => pick([e.latlng.lat, e.latlng.lng]));
-    for (let x of rows)
-      L.marker([x.lat, x.lng], {
-        title: x.place || "Selected location",
-        alt: x.place || "Selected location",
-        icon: L.divIcon({
-          className: "",
-          iconSize: [24, 24],
-          html:
-            '<div class="pin" style="background:' +
-            colors[x.priority] +
-            '"></div>',
-        }),
+      .on("tileload", () => {
+        loaded++;
+        fail(false);
       })
-        .addTo(map)
-        .on("click", () => onSelect?.(x.id));
-    if (!point && rows.length)
-      map.fitBounds(
-        rows.map((x) => [x.lat, x.lng]),
-        { padding: [40, 40], maxZoom: 15 },
-      );
+      .on("tileerror", () => {
+        if (!loaded) fail(true);
+      })
+      .addTo(map);
+    map.on("click", (e) =>
+      actions.current.pick?.([e.latlng.lat, e.latlng.lng]),
+    );
     const observer = new ResizeObserver(() => map.invalidateSize());
     observer.observe(ref.current);
     return () => {
       observer.disconnect();
       map.remove();
+      instance.current = null;
     };
-  }, [
-    JSON.stringify(point),
-    JSON.stringify(rows.map((x) => [x.id, x.priority])),
-  ]);
-  if (offline || failed)
-    return (
-      <div className="p-4 bg-slate-50">
-        <p>
-          Map tiles unavailable.{" "}
+  }, []);
+  const sites = JSON.stringify(
+    rows.map((x) => [
+      x.id,
+      x.lat,
+      x.lng,
+      x.priority,
+      x.place,
+      issueName(x),
+      x.status,
+      x.sample,
+    ]),
+  );
+  effect(() => {
+    const map = instance.current;
+    if (!map) return;
+    const layer = L.layerGroup().addTo(map);
+    const labels = [];
+    function arrange() {
+      const occupied = [];
+      const size = map.getSize();
+      for (const { marker, node } of labels) {
+        const p = map.latLngToContainerPoint(marker.getLatLng());
+        const blocked =
+          p.x < 60 ||
+          p.x > size.x - 60 ||
+          p.y < 38 ||
+          p.y > size.y ||
+          occupied.some(
+            (pt) => Math.abs(pt.x - p.x) < 132 && Math.abs(pt.y - p.y) < 44,
+          );
+        const hidden =
+          blocked && !marker.getElement().classList.contains("focusPin");
+        node.classList.toggle("compact", hidden);
+        if (!hidden) occupied.push(p);
+      }
+    }
+    if (point && pick) {
+      const pin = L.marker(point, {
+        title: "Selected location",
+        alt: "Selected location",
+        draggable: true,
+        icon: L.divIcon({ className: "targetPin", iconSize: [26, 26] }),
+      }).addTo(layer);
+      pin.on("dragend", () => {
+        const p = pin.getLatLng();
+        actions.current.pick([p.lat, p.lng]);
+      });
+    } else if (!pick) {
+      for (const x of rows) {
+        const title =
+          issueName(x) +
+          " · FL-" +
+          x.id +
+          " · " +
+          x.place +
+          (x.sample ? " · Sample" : "");
+        const node = document.createElement("span");
+        node.textContent = issueName(x) + " · " + x.id;
+        node.style.borderColor = active(x) ? colors[x.priority] : "#64748b";
+        const marker = L.marker([x.lat, x.lng], {
+          title,
+          alt: title,
+          zIndexOffset: x.id === focus ? 1000 : 0,
+          icon: L.divIcon({
+            className: x.id === focus ? "casePin focusPin" : "casePin",
+            html: node,
+            iconSize: [16, 16],
+          }),
+        }).addTo(layer);
+        marker.getElement().style.backgroundColor = node.style.borderColor;
+        marker.getElement().setAttribute("aria-label", title);
+        marker.on("click", () => actions.current.onSelect(x.id));
+        if (x.id === focus) labels.unshift({ marker, node });
+        else labels.push({ marker, node });
+      }
+      if (point && !focus)
+        L.circleMarker(point, {
+          radius: 7,
+          color: "#fff",
+          weight: 3,
+          fillColor: "#1361dc",
+          fillOpacity: 1,
+          interactive: false,
+        }).addTo(layer);
+    }
+    map.on("moveend resize", arrange);
+    arrange();
+    return () => {
+      map.off("moveend resize", arrange);
+      layer.remove();
+    };
+  }, [sites, JSON.stringify(point), focus, !!pick]);
+  effect(() => {
+    const map = instance.current;
+    if (!map) return;
+    if (point) map.setView(point, focus ? 18 : 16, { animate: false });
+    else if (rows.length)
+      map.fitBounds(
+        rows.map((x) => [x.lat, x.lng]),
+        { padding: [50, 50], maxZoom: 15, animate: false },
+      );
+    else map.setView([28.666, 77.425], 12);
+  }, [JSON.stringify(point), focus, point ? "" : sites, recenter]);
+  return (
+    <>
+      {!offline && <div ref={ref} className="geo" />}
+      {(failed || offline) && (
+        <div className="p-3 text-sm" role="status">
+          Map background unavailable.{" "}
           {pick
-            ? "Enter coordinates below or use the example."
-            : "Locations listed by case."}
-        </p>
-        {pick ? (
-          <button type="button" onClick={() => pick([28.6751, 77.4421])}>
-            Use sample location · Raj Nagar
-          </button>
-        ) : (
-          rows.map((x) => (
-            <button
-              type="button"
-              className="event"
-              key={x.id}
-              onClick={() => onSelect(x.id)}
-            >
-              FL-{x.id} · {x.place}
-              {x.sample ? " · Sample" : ""} · {x.priority}
-            </button>
-          ))
-        )}
-      </div>
+            ? "Check the coordinates below."
+            : "Use the issue list to locate a report."}
+        </div>
+      )}
+      {offline && pick && (
+        <button type="button" onClick={() => pick([28.6751, 77.4421])}>
+          Use sample location · Raj Nagar
+        </button>
+      )}
+    </>
+  );
+}
+function LocationPicker({ initial, apply, rows = [] }) {
+  const [place, name] = state(initial?.label || ""),
+    [values, setValues] = state(
+      initial ? [initial.lat, initial.lng] : ["", ""],
+    ),
+    [results, setResults] = state([]),
+    [msg, status] = state(""),
+    [busy, working] = state(false);
+  const point = validPoint(values) ? values.map(Number) : null;
+  const serial = useRef(0);
+  function choose(p, label) {
+    serial.current++;
+    working(false);
+    status("");
+    setResults([]);
+    setValues(p.map((v) => Number(v).toFixed(6)));
+    if (label) name(label);
+  }
+  async function find() {
+    const q = place.trim();
+    if (!q) return status("Enter a locality and city first.");
+    const local = localPlaces.find(
+      (x) => x.label.toLowerCase() === q.toLowerCase(),
     );
-  return <div className="geo" ref={ref} />;
+    if (local) {
+      choose([local.lat, local.lng], local.label);
+      return;
+    }
+    const id = ++serial.current;
+    working(true);
+    status("");
+    setResults([]);
+    try {
+      const matches = sandbox
+        ? localPlaces.filter((x) =>
+            x.label.toLowerCase().includes(q.toLowerCase()),
+          )
+        : await api("places?q=" + encodeURIComponent(q));
+      if (id !== serial.current) return;
+      setResults(matches);
+      status(
+        matches.length
+          ? "Choose a result to move the pin."
+          : "No place found. Add the city or use the map.",
+      );
+    } catch (e) {
+      if (id === serial.current) status(e.message);
+    } finally {
+      if (id === serial.current) working(false);
+    }
+  }
+  function gps() {
+    if (!navigator.geolocation)
+      return status("GPS unavailable. Tap the map instead.");
+    const id = ++serial.current;
+    status("Finding your position…");
+    navigator.geolocation.getCurrentPosition(
+      (p) => {
+        if (id === serial.current)
+          choose([p.coords.latitude, p.coords.longitude], "GPS location");
+      },
+      () => {
+        if (id === serial.current)
+          status("GPS unavailable. Choose a place or enter coordinates.");
+      },
+      { timeout: 9000 },
+    );
+  }
+  const nearby = point
+    ? rows.filter(
+        (x) =>
+          !x.sample &&
+          active(x) &&
+          111195 *
+            Math.hypot(
+              x.lat - point[0],
+              (x.lng - point[1]) * Math.cos((point[0] * Math.PI) / 180),
+            ) <
+            100,
+      )
+    : [];
+  return (
+    <div className="locator">
+      <label>
+        {apply ? "Search a city or neighbourhood" : "Street or locality"}
+        <input
+          required
+          name="place"
+          aria-label="Street or locality"
+          maxLength="100"
+          minLength="2"
+          placeholder="e.g. Indiranagar, Bengaluru"
+          value={place}
+          onChange={(e) => {
+            serial.current++;
+            working(false);
+            status("");
+            setResults([]);
+            name(e.target.value);
+            if (!offline) setValues(["", ""]);
+          }}
+          onKeyDown={(e) => {
+            if (!offline && e.key === "Enter") {
+              e.preventDefault();
+              find();
+            }
+          }}
+        />
+      </label>
+      {!offline && (
+        <>
+          <div className="locActions">
+            <button type="button" disabled={busy} onClick={find}>
+              <Search />
+              {busy ? "Searching…" : "Find on map"}
+            </button>
+            <button type="button" onClick={gps}>
+              <Navigation /> Use GPS
+            </button>
+          </div>
+          <small>
+            {sandbox
+              ? "Demo search covers selected cities."
+              : "Search uses OpenStreetMap. Enter public places only."}
+          </small>
+        </>
+      )}
+      {msg && <p role="status">{msg}</p>}
+      {results.map((x, i) => (
+        <button
+          type="button"
+          className="placeResult"
+          key={i}
+          onClick={() => choose([x.lat, x.lng], x.label)}
+        >
+          {x.label}
+        </button>
+      ))}
+      <Geo
+        rows={[]}
+        point={point}
+        pick={(p) => choose(p, place || "Pinned location")}
+      />
+      <small>
+        {offline
+          ? "Use coordinates or the example pin."
+          : "Tap the map or drag the pin to refine the location. Check the pin before continuing."}
+      </small>
+      <div className="grid grid-cols-2 gap-2">
+        {["lat", "lng"].map((k, i) => (
+          <label key={k}>
+            {i ? "Longitude" : "Latitude"}
+            <input
+              required
+              type="number"
+              name={k}
+              min={i ? -180 : -90}
+              max={i ? 180 : 90}
+              step="any"
+              value={values[i]}
+              onChange={(e) => {
+                const v = [...values];
+                v[i] = e.target.value;
+                serial.current++;
+                working(false);
+                setValues(v);
+                status("");
+                if (!place) name("Pinned location");
+              }}
+            />
+          </label>
+        ))}
+      </div>
+      {nearby.length > 0 && (
+        <p className="nearby">
+          {nearby.length} active case(s) within 100 m ·{" "}
+          {nearby
+            .slice(0, 3)
+            .map((x) => issueName(x) + " FL-" + x.id)
+            .join(", ")}
+          . Similar reports may be linked.
+        </p>
+      )}
+      {apply && (
+        <button
+          className="primary"
+          disabled={!point || busy}
+          onClick={() =>
+            apply({
+              label: place.trim() || coords(point),
+              lat: point[0],
+              lng: point[1],
+            })
+          }
+        >
+          Show this location
+        </button>
+      )}
+    </div>
+  );
 }
 import Dashboard from "./Dashboard";
 import { active, overdue } from "./metrics";
@@ -173,15 +490,50 @@ function Login({ enter }) {
             FixLoop
           </div>
           <div>
-            <div className="flex items-center gap-2 text-blue-200">
-              <MapPin /> Ghaziabad
+            <div className="edition">
+              Civic services &nbsp; / &nbsp; Public works
             </div>
-            <h1>From first report to verified repair.</h1>
+            <h1>
+              See a problem?
+              <br />
+              Mark the spot.
+            </h1>
             <p>
               Report a local issue, follow the work order and check the repair
               before it closes.
             </p>
           </div>
+          <svg className="city" viewBox="0 0 380 172" aria-hidden="true">
+            <g fill="none" stroke="currentColor" strokeWidth="1.6">
+              <path
+                d="M0 134H380M0 145H380M0 158H380"
+                strokeDasharray="23 12"
+              />
+              <path d="M4 134V79L26 64L48 79V134M13 134V111H24V134M48 134V36H104V134M56 36V28H95V36M104 134V86H142V134M224 134V61H274V134M232 61V50H264V61M274 134V21H316V134M316 134V85L341 69L366 85V134M331 134V113H347V134M286 21V9H303V21" />
+              {[13, 29, 59, 77, 116, 236, 253, 283, 298, 329, 346].map(
+                (x, i) => (
+                  <path
+                    key={x}
+                    d={Array.from(
+                      { length: [1, 1, 5, 5, 2, 3, 3, 6, 6, 1, 1][i] },
+                      (_, j) => "M" + x + " " + (98 - j * 12) + "h7v-6h-7z",
+                    ).join(" ")}
+                  />
+                ),
+              )}
+              {[153, 211, 372].map((x) => (
+                <g key={x}>
+                  <path d={"M" + x + " 134v-30"} />
+                  <ellipse cx={x} cy="105" rx="8" ry="15" />
+                </g>
+              ))}
+            </g>
+            <path
+              fill="#ffc86b"
+              d="M182 117Q149 78 149 59a33 33 0 1 1 66 0Q215 78 182 117Z"
+            />
+            <circle cx="182" cy="59" r="13" fill="#123d36" />
+          </svg>
           <small>Hackathon prototype · Simulated municipal dispatch</small>
         </div>
         <div className="credentials">
@@ -212,7 +564,7 @@ function Login({ enter }) {
           </h2>
           <p>
             {staff
-              ? "Use credentials issued by your administrator."
+              ? "Supervisors, crews and reviewers use their assigned credentials."
               : "Use fictional details. Demo accounts and reports may reset on redeployment."}
           </p>
           <form onSubmit={submit} key={mode}>
@@ -299,7 +651,10 @@ function App({ leave }) {
     [query, search] = state(""),
     [busy, wait] = state(false),
     [err, error] = state(""),
-    [pt, pick] = state(null),
+    [area, locate] = state(null),
+    [revision, reframe] = state(0),
+    [focus, focusOn] = state(null),
+    [mapFilter, filterMap] = state("All"),
     [filter, choose] = state("All");
   const { rows: allRows, staff, role = "citizen" } = data;
   const [samples, toggle] = state(true);
@@ -429,9 +784,9 @@ function App({ leave }) {
   function show(x) {
     error("");
     open(x);
-    pick(null);
   }
   function nav(n) {
+    notify("");
     search("");
     choose("All");
     go(n);
@@ -442,6 +797,7 @@ function App({ leave }) {
     late = pending.filter(lateNow);
   const views = {
     Overview: LayoutDashboard,
+    ...(role === "admin" ? { "Admin queue": ShieldCheck } : {}),
     "Issue map": MapPinned,
     "Work orders": ClipboardList,
     "SLA monitor": Clock3,
@@ -478,7 +834,19 @@ function App({ leave }) {
     if (!body.get("file")?.size) body.delete("file");
     try {
       let id = await api(path, body);
-      show(id === true ? null : id);
+      if (path === "report" && !offline) {
+        locate({
+          label: body.get("place"),
+          lat: Number(body.get("lat")),
+          lng: Number(body.get("lng")),
+        });
+        focusOn(id);
+        window.scrollTo(0, 0);
+        reframe((v) => v + 1);
+        filterMap("All");
+        nav("Issue map");
+        notify("Report saved · FL-" + id + " · Select the pin for details.");
+      } else show(id === true ? null : id);
       if (id === true) {
         set({ rows: [] });
         nav("Overview");
@@ -577,7 +945,26 @@ function App({ leave }) {
       </article>
     );
   }
+  function zoom(x) {
+    locate({ label: x.place, lat: x.lat, lng: x.lng });
+    focusOn(x.id);
+    reframe((v) => v + 1);
+    notify("");
+    filterMap("All");
+    nav("Issue map");
+    window.scrollTo(0, 0);
+  }
   function map() {
+    const expanded = page === "Issue map";
+    const visible = rows.filter(
+      (x) => mapFilter === "All" || x.cat === mapFilter,
+    );
+    const current = visible.find((x) => x.id === focus);
+    const center = current
+      ? [current.lat, current.lng]
+      : area
+        ? [area.lat, area.lng]
+        : null;
     return (
       <article className="overflow-hidden">
         <div className="line">
@@ -588,14 +975,85 @@ function App({ leave }) {
             {page === "Overview" ? "Expand" : "Overview"}
           </button>
         </div>
-        <Geo rows={pending} onSelect={show} />
-        <div className="flex gap-5 px-5 py-3">
-          {Object.entries(colors).map(([n, c]) => (
+        <div className="mapBar">
+          <button
+            onClick={() => show("Change location")}
+            aria-label="Choose map centre"
+          >
+            <MapPin />
+            {area?.label || "Change location"}
+          </button>
+          <select
+            aria-label="Map category"
+            value={mapFilter}
+            onChange={(e) => {
+              filterMap(e.target.value);
+              focusOn(null);
+            }}
+          >
+            {["All", ...config.cats].map((c) => (
+              <option key={c} value={c}>
+                {c === "All" ? "All categories" : c}
+              </option>
+            ))}
+          </select>
+          <button
+            onClick={() => {
+              focusOn(null);
+              locate(null);
+              reframe((v) => v + 1);
+              notify("");
+              filterMap("All");
+            }}
+          >
+            Fit all
+          </button>
+        </div>
+        <Geo
+          rows={visible}
+          point={center}
+          focus={current?.id}
+          recenter={revision}
+          onSelect={show}
+        />
+        {current && (
+          <button className="pinReceipt" onClick={() => show(current.id)}>
+            <MapPin />
+            FL-{current.id} · {issueName(current)} · {current.place} ·{" "}
+            {coords(center)} <ChevronRight />
+          </button>
+        )}
+        <div className="flex flex-wrap gap-3 px-5 py-3 text-sm">
+          {Object.entries({ ...colors, Completed: "#64748b" }).map(([n, c]) => (
             <span key={n}>
               <b style={{ color: c }}>●</b> {n}
             </span>
           ))}
         </div>
+        {expanded && (
+          <div className="caseList">
+            {!visible.length && (
+              <p className="p-5">No visible issues in this category.</p>
+            )}
+            {visible.map((x) => (
+              <div key={x.id} className="mapRow">
+                <button onClick={() => zoom(x)}>
+                  <MapPin />
+                  <span>
+                    {issueName(x)} · {x.place}
+                    <small>
+                      FL-{x.id} {x.sample ? "· Sample" : ""} ·{" "}
+                      {coords([x.lat, x.lng])}
+                    </small>
+                  </span>
+                </button>
+                <button onClick={() => show(x.id)}>
+                  Details <ChevronRight />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
       </article>
     );
   }
@@ -635,8 +1093,16 @@ function App({ leave }) {
       </aside>
       <main className={page === "Issue map" ? "big" : ""}>
         <header>
-          <span>
-            <MapPin /> Ghaziabad &nbsp; / &nbsp;{" "}
+          <span className="where">
+            <button
+              onClick={() => show("Change location")}
+              title="Change location"
+              aria-label="Change location"
+            >
+              <MapPin />
+              {area?.label || "Change location"} <ChevronRight />
+            </button>{" "}
+            /{" "}
             {staff
               ? role.toUpperCase() + " " + (data.department || "")
               : config.account
@@ -687,10 +1153,10 @@ function App({ leave }) {
             )}
           </div>
           {
-            <p className="-mt-3">
+            <p className="demoLine">
               {sandbox
                 ? "Simulation · Local rules and roles · No municipal dispatch · Fictional data only"
-                : "Prototype · Simulated dispatch and deadlines · Data may reset on redeploy · Use fictional data only"}
+                : "Demo · Simulated dispatch and deadlines. Use fictional details. Data may reset."}
             </p>
           }
           {allRows.some((x) => x.sample) && (
@@ -700,7 +1166,7 @@ function App({ leave }) {
           )}
           {err && !modal && <p className="red">{err}</p>}
           {page === "Overview" && (
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="counts grid grid-cols-2 lg:grid-cols-4">
               {[
                 ["Total issues", rows.length, Layers, "#3165ec"],
                 ["Active cases", pending.length, Activity, "#8054d2"],
@@ -725,7 +1191,7 @@ function App({ leave }) {
             </div>
           )}
           {page === "Overview" && pending.length > 0 && (
-            <article className="p-5">
+            <article className="p-5 attention">
               <h2>Needs attention</h2>
               {pending
                 .slice()
@@ -775,6 +1241,38 @@ function App({ leave }) {
             </>
           ) : page === "Issue map" ? (
             map()
+          ) : page === "Admin queue" && role === "admin" ? (
+            <article>
+              <div className="line">
+                <h2>Supervisor review</h2>
+                <span>{pending.filter((x) => !x.sample).length} open</span>
+              </div>
+              <p className="px-5 pb-4">
+                Select a live case to request inspection or shorten its
+                deadline. Sample cases are excluded.
+              </p>
+              {!pending.some((x) => !x.sample) && (
+                <p className="p-5">No live repairs waiting.</p>
+              )}
+              {pending
+                .filter((x) => !x.sample)
+                .sort((a, b) => a.due - b.due)
+                .map((x) => (
+                  <button
+                    className="event"
+                    key={x.id}
+                    onClick={() => show(x.id)}
+                  >
+                    FL-{x.id} · {issueName(x)} · {x.place} ·{" "}
+                    {x.inspection
+                      ? "Inspection due"
+                      : x.escalated
+                        ? "Escalated"
+                        : x.status}{" "}
+                    · {date(x.due)}
+                  </button>
+                ))}
+            </article>
           ) : page === "Activity log" ? (
             <article>{logs(events)}</article>
           ) : page === "Analytics" ? (
@@ -813,7 +1311,19 @@ function App({ leave }) {
               </button>
             </div>
             <div className="p-5">
-              {modal === "How reports are assessed" ? (
+              {modal === "Change location" ? (
+                <LocationPicker
+                  initial={area}
+                  apply={(p) => {
+                    locate(p);
+                    reframe((v) => v + 1);
+                    focusOn(null);
+                    nav("Issue map");
+                    notify("Map centred on " + p.label);
+                    window.scrollTo(0, 0);
+                  }}
+                />
+              ) : modal === "How reports are assessed" ? (
                 <div className="grid gap-3">
                   <h3>
                     <b>{config.vision ? "Vision assistance" : "Local rules"}</b>
@@ -884,7 +1394,7 @@ function App({ leave }) {
                   </button>
                 </form>
               ) : selected ? (
-                <Detail {...{ selected, role, send, logs, show }} />
+                <Detail {...{ selected, role, send, logs, show, zoom }} />
               ) : modal !== "Report an issue" ? (
                 <p>Case unavailable. Refresh or check your role.</p>
               ) : (
@@ -896,12 +1406,30 @@ function App({ leave }) {
                       minLength="5"
                       maxLength="800"
                       name="desc"
+                      onChange={(e) => {
+                        const f = e.target.form.elements.hint;
+                        if (!f.dataset.manual) {
+                          const i = [
+                            /pothole|crater|road damage/i,
+                            /garbage|rubbish|trash/i,
+                            /street ?light|lamp/i,
+                            /leak|burst pipe/i,
+                            /drain|sewer/i,
+                          ].findIndex((r) => r.test(e.target.value));
+                          f.value = config.cats[i] || "";
+                        }
+                      }}
                       placeholder="What happened? Include nearby landmarks."
                     />
                   </label>
                   <label>
                     Issue category
-                    <select required name="hint" defaultValue="">
+                    <select
+                      required
+                      name="hint"
+                      onChange={(e) => (e.target.dataset.manual = "yes")}
+                      defaultValue=""
+                    >
                       <option value="" disabled>
                         Choose category
                       </option>
@@ -929,59 +1457,7 @@ function App({ leave }) {
                       required
                     />
                   </label>
-                  <input
-                    required
-                    name="place"
-                    aria-label="Street or locality"
-                    maxLength="100"
-                    placeholder="Street or locality"
-                    minLength="2"
-                  />
-                  {!offline && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        navigator.geolocation
-                          ? navigator.geolocation.getCurrentPosition(
-                              (r) =>
-                                pick([r.coords.latitude, r.coords.longitude]),
-                              () =>
-                                error(
-                                  "GPS unavailable. Click the map or enter coordinates.",
-                                ),
-                            )
-                          : error(
-                              "GPS unavailable. Tap the map or enter coordinates.",
-                            )
-                      }
-                    >
-                      <Navigation />
-                      Use GPS or tap the map
-                    </button>
-                  )}
-                  <Geo
-                    rows={
-                      pt ? [{ lat: pt[0], lng: pt[1], priority: "High" }] : []
-                    }
-                    point={pt}
-                    pick={pick}
-                  />
-                  <div className="flex gap-3" key={String(pt)}>
-                    {["lat", "lng"].map((k, i) => (
-                      <input
-                        key={k}
-                        name={k}
-                        aria-label={i ? "Longitude" : "Latitude"}
-                        type="number"
-                        min={i ? -180 : -90}
-                        max={i ? 180 : 90}
-                        step="any"
-                        required
-                        placeholder={i ? "Longitude" : "Latitude"}
-                        defaultValue={pt?.[i]}
-                      />
-                    ))}
-                  </div>
+                  <LocationPicker initial={area} rows={rows} />
                   <p>
                     {config.vision
                       ? "Evidence and description will go to Gemini for review. "
@@ -1004,7 +1480,7 @@ function App({ leave }) {
     </>
   );
 }
-function Detail({ selected: x, role, send, logs, show }) {
+function Detail({ selected: x, role, send, logs, show, zoom }) {
   return (
     <>
       <div className="grid gap-3">
@@ -1015,6 +1491,11 @@ function Detail({ selected: x, role, send, logs, show }) {
           {x.priority} priority ({x.score}/100) · {x.count} reporting session(s){" "}
           {x.repeat && "· Possible recurrence"}
         </p>
+        {!offline && (
+          <button onClick={() => zoom(x)}>
+            <MapPin /> Show on issue map
+          </button>
+        )}
         {!offline && (
           <a
             href={`https://www.openstreetmap.org/?mlat=${x.lat}&mlon=${x.lng}#map=18/${x.lat}/${x.lng}`}
@@ -1043,6 +1524,12 @@ function Detail({ selected: x, role, send, logs, show }) {
             <small>Score capped at 100 · Medium from 30 · High from 55</small>
           </details>
         )}
+        {x.escalated && (
+          <p className="red">
+            Supervisor escalation ·{" "}
+            {x.escalationNote || "Urgent response requested"}
+          </p>
+        )}
         {x.inspection && (
           <b>Root-cause inspection required before repair submission</b>
         )}
@@ -1062,6 +1549,24 @@ function Detail({ selected: x, role, send, logs, show }) {
           <p>Read-only example. Submit a new report to try the workflow.</p>
         ) : (
           <form key={x.status} onSubmit={(e) => send(e, "action/" + x.id)}>
+            {role === "admin" &&
+              !sandbox &&
+              !x.escalated &&
+              ["Assigned", "Reopened", "In progress"].includes(x.status) && (
+                <>
+                  <label>
+                    Escalation reason
+                    <textarea
+                      name="note"
+                      maxLength={500}
+                      placeholder="Explain the urgency to the assigned crew"
+                    />
+                  </label>
+                  <button value="Escalate">
+                    Escalate · response within 2 hours
+                  </button>
+                </>
+              )}
             {role === "admin" &&
               !x.inspection &&
               ["Assigned", "Reopened", "In progress"].includes(x.status) && (

@@ -347,6 +347,7 @@ def route(s):
 def reopen(x, reason):
     x.update(
         status="Reopened",
+        escalated=False,
         cycle=now(),
         due=now() + 21600,
         breach=False,

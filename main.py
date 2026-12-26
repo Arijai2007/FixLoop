@@ -290,6 +290,52 @@ def access(
     return True
 
 
+# Explicit searches only. One upstream request per second across this single worker.
+place_lock = RLock()
+place_cache = {}
+last_lookup = -1.0
+
+
+@app.get("/api/places")
+def places(req: Request, q: str):
+    global last_lookup
+    user(req)
+    query = " ".join(q.split())
+    if not 3 <= len(query) <= 100:
+        raise HTTPException(422, "Enter a locality and city.")
+    key = query.casefold()
+    with place_lock:
+        if key in place_cache:
+            return place_cache[key]
+        if time.monotonic() - last_lookup < 1.1:
+            raise HTTPException(429, "Wait a moment before searching again.")
+        last_lookup = time.monotonic()
+        try:
+            reply = httpx.get(
+                env("GEOCODER_URL") or "https://nominatim.openstreetmap.org/search",
+                params={"q": query, "format": "jsonv2", "limit": 5},
+                headers={
+                    "User-Agent": "FixLoopCivicDemo/1.0 (+https://github.com/Arijai2007/FixLoop)"
+                },
+                timeout=5,
+            )
+            result = []
+            for item in reply.raise_for_status().json()[:5]:
+                lat, lng = float(item["lat"]), float(item["lon"])
+                if -90 <= lat <= 90 and -180 <= lng <= 180:
+                    result.append(
+                        dict(label=str(item["display_name"])[:100], lat=lat, lng=lng)
+                    )
+        except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError):
+            raise HTTPException(
+                503, "Place search unavailable. Use GPS, coordinates or tap the map."
+            )
+        if len(place_cache) >= 256:
+            place_cache.pop(next(iter(place_cache)))
+        place_cache[key] = result
+        return result
+
+
 @app.get("/api/issues")
 def issues(req: Request):
     uid = user(req)
@@ -315,6 +361,7 @@ def issues(req: Request):
             continue
         x["confirmedByMe"] = uid in x.pop("confirmed", [])
         if not staff:
+            x.pop("escalationNote", None)
             if x["sample"]:
                 x["repairs"] = []
             x["reports"] = [r for r in x["reports"] if r["owner"] in (uid, "sample")]
@@ -439,6 +486,21 @@ def action(
                     x["status"] = "Closed"
                     x["closedAt"] = now()
             log(x, "Citizen", act + " · " + note)
+        elif act == "Escalate":
+            if role != "admin":
+                raise HTTPException(403, "Supervisor required")
+            if state not in ("Assigned", "Reopened", "In progress") or x.get(
+                "escalated"
+            ):
+                raise HTTPException(
+                    409, "Only active, unflagged repairs can be escalated."
+                )
+            if len(note) < 5:
+                raise HTTPException(422, "Describe the reason for escalation.")
+            x["escalated"] = True
+            x["due"] = min(x["due"], now() + 7200)
+            log(x, "Supervisor", "Escalated for urgent response")
+            x["escalationNote"] = note
         elif (
             act == "Request inspection"
             and role == "admin"

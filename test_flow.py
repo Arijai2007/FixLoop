@@ -337,3 +337,45 @@ def test_citizen_identity():
         == 409
     )
     assert auth(a, "login").is_success and not rows(b)
+
+
+def test_escalation_and_coordinates():
+    owner, admin, crew, other = map(client, [None, "boss", "roads", None])
+    key = submit(owner, lat=12.9716, lng=77.5946, place="Bengaluru")
+    x = rows(owner)[0]
+    assert (x["lat"], x["lng"], x["cat"]) == (12.9716, 77.5946, "Road damage")
+    assert not rows(other)
+    for c in (owner, crew):
+        act(c, key, "Escalate", 403)
+    act(admin, key, "Escalate", 422, note=" ")
+    act(admin, key, "Escalate", note="School traffic")
+    act(admin, key, "Escalate", 409)
+    assert rows(crew)[0]["escalationNote"] == "School traffic"
+    assert "escalationNote" not in rows(owner)[0]
+    assert rows(owner)[0]["due"] <= engine.now() + 7200
+
+
+def test_location_search(monkeypatch):
+    c = client()
+    monkeypatch.setattr(main, "place_cache", {})
+    monkeypatch.setattr(main, "last_lookup", -100)
+    calls = []
+
+    def lookup(url, **kwargs):
+        calls.append(kwargs["params"]["q"])
+        return main.httpx.Response(
+            200,
+            request=main.httpx.Request("GET", url),
+            json=[
+                {"display_name": "Bengaluru", "lat": "12.97", "lon": "77.59"},
+                {"display_name": "Invalid", "lat": "999", "lon": "0"},
+            ],
+        )
+
+    monkeypatch.setattr(main.httpx, "get", lookup)
+    assert c.get("/api/places?q=a").status_code == 422
+    assert c.get("/api/places?q=Bengaluru").json() == [
+        {"label": "Bengaluru", "lat": 12.97, "lng": 77.59}
+    ]
+    assert c.get("/api/places?q=bengaluru").is_success and len(calls) == 1
+    assert c.get("/api/places?q=Delhi").status_code == 429
