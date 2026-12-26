@@ -168,6 +168,35 @@ function App() {
   }, [modal]);
   const inFlight = useRef(false);
   const generation = useRef(0);
+  effect(() => {
+    const version = import.meta.env.FIXLOOP_RELEASE;
+    if (!version || offline || sandbox || modal || busy) return;
+    let cancelled = false;
+    async function check() {
+      if (document.hidden) return;
+      try {
+        const info = await fetch("/release.json", { cache: "no-store" }).then(
+          (r) => r.json(),
+        );
+        if (
+          !cancelled &&
+          info.release &&
+          info.release !== version &&
+          !document.querySelector('form, [role="dialog"]')
+        )
+          window.location.reload();
+      } catch {
+        /* Keep the open screen usable during a temporary outage. */
+      }
+    }
+    const timer = setInterval(check, 30000);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [modal, busy]);
   const reload = async () => {
     const n = ++generation.current;
     try {
@@ -834,6 +863,8 @@ function Detail({ selected: x, role, send, logs, show }) {
     </>
   );
 }
+document.querySelector("#root").textContent =
+  "Connecting to FixLoop… The server may take a minute to wake up.";
 api("config")
   .then((c) => {
     config = c;

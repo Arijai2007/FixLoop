@@ -13,7 +13,10 @@ if not secret.exists():
 
 
 def sign(v):
-    return hmac.digest(secret.read_bytes(), v.encode(), "sha256").hex()
+    key = env("SESSION_SECRET")
+    return hmac.digest(
+        key.encode() if key else secret.read_bytes(), v.encode(), "sha256"
+    ).hex()
 
 
 def seed(con):
@@ -59,6 +62,13 @@ def seed(con):
 
 @asynccontextmanager
 async def life(app):
+    for username, role, department in [
+        ("supervisor", "admin", ""),
+        ("inspector", "reviewer", ""),
+    ] + [(d.lower().replace(" ", ""), "crew", d) for d in depts]:
+        password = env("STAFF_" + username.upper() + "_PASSWORD")
+        if password:
+            accounts.provision(username, role, password, department)
     with db.begin() as con:
         if env("SEED", "1") == "1" and not con.execute(select(cases)).first():
             seed(con)
@@ -116,6 +126,13 @@ async def guard(req, call):
     res.headers["X-Frame-Options"] = "DENY"
     res.headers["Cache-Control"] = "private, no-store"
     return res
+
+
+@app.get("/api/health")
+def health():
+    with db.connect() as con:
+        con.execute(select(cases.c.id).limit(1))
+    return {"status": "ok", "release": env("RENDER_GIT_COMMIT", "local")}
 
 
 @app.get("/api/config")

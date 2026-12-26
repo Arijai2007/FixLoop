@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: fixloop-api
+    runtime: docker
+    repo: https://github.com/Arijai2007/FixLoop
+    branch: main
+    autoDeployTrigger: commit
+    dockerfilePath: ./Dockerfile
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: SECURE_COOKIES
+        value: "1"
+      - key: SEED
+        value: "1"
+      - key: SESSION_SECRET
+        generateValue: true

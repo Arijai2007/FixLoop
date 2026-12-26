@@ -306,3 +306,10 @@ def test_exact_sla_boundary(monkeypatch):
     with engine.db.begin() as con:
         engine.monitor(con)
     assert rows(a)[0]["breach"]
+
+
+def test_render_health(monkeypatch):
+    monkeypatch.setenv("RENDER_GIT_COMMIT", "release-123")
+    response = TestClient(main.app).get("/api/health")
+    assert response.json() == {"status": "ok", "release": "release-123"}
+    assert "no-store" in response.headers["cache-control"]

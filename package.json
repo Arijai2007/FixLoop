@@ -16,6 +16,7 @@
     "vite": "^6.4.6"
   },
   "devDependencies": {
+    "@vercel/config": "^0.16.5",
     "fake-indexeddb": "^6.2.9",
     "prettier": "^3.10.3"
   },
