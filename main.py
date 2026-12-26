@@ -324,7 +324,7 @@ def places(req: Request, q: str):
                 lat, lng = float(item["lat"]), float(item["lon"])
                 if -90 <= lat <= 90 and -180 <= lng <= 180:
                     result.append(
-                        dict(label=str(item["display_name"])[:100], lat=lat, lng=lng)
+                        dict(label=str(item["display_name"])[:400], lat=lat, lng=lng)
                     )
         except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError):
             raise HTTPException(

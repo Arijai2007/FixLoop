@@ -47,3 +47,21 @@ export function summarize(rows, days, dept, now) {
     ),
   };
 }
+
+// Keep place labels readable both on small screens and in the report form.
+export function shortPlace(label) {
+  const parts = label
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const pair = parts.slice(0, 2).join(", ");
+  if (pair.length <= 42) return pair;
+  const first = parts[0];
+  if (first.length <= 42) return first;
+  const prefix = first.slice(0, 41);
+  return (
+    (prefix.lastIndexOf(" ") > 12
+      ? prefix.slice(0, prefix.lastIndexOf(" "))
+      : prefix) + "…"
+  );
+}

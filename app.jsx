@@ -388,9 +388,12 @@ function LocationPicker({ initial, apply, rows = [] }) {
           type="button"
           className="placeResult"
           key={i}
-          onClick={() => choose([x.lat, x.lng], x.label)}
+          onClick={() => choose([x.lat, x.lng], shortPlace(x.label))}
         >
-          {x.label}
+          <span>
+            {x.label}
+            <small>{coords([x.lat, x.lng])}</small>
+          </span>
         </button>
       ))}
       <Geo
@@ -457,7 +460,7 @@ function LocationPicker({ initial, apply, rows = [] }) {
   );
 }
 import Dashboard from "./Dashboard";
-import { active, overdue } from "./metrics";
+import { active, overdue, shortPlace } from "./metrics";
 function Login({ enter }) {
   const [mode, change] = state("login"),
     [err, error] = state(""),
@@ -981,7 +984,7 @@ function App({ leave }) {
             aria-label="Choose map centre"
           >
             <MapPin />
-            {area?.label || "Change location"}
+            {area?.label ? shortPlace(area.label) : "Change location"}
           </button>
           <select
             aria-label="Map category"
@@ -1100,7 +1103,8 @@ function App({ leave }) {
               aria-label="Change location"
             >
               <MapPin />
-              {area?.label || "Change location"} <ChevronRight />
+              {area?.label ? shortPlace(area.label) : "Change location"}{" "}
+              <ChevronRight />
             </button>{" "}
             /{" "}
             {staff

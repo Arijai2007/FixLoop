@@ -139,17 +139,38 @@ test("Analytics renders empty and populated case charts", async () => {
   }
 });
 
-test('Demo validation, read-only samples, hazards and distinct assets',async()=>{
- await role('citizen')
- const submit=changes=>request('report',form({lat:28.61,lng:77.4,desc:'Lamp pole 72 dark, no danger',place:'Lake Road',hint:'Streetlight',people:1,...changes}))
- for(const bad of [{lat:''},{lng:'NaN'},{people:1.5},{people:0},{people:100001},{hint:'Unknown'},{place:' '}])await assert.rejects(submit(bad))
- const first=await submit({})
- assert.equal((await current()).score,30)
- assert.notEqual(await submit({desc:'Lamp pole 73 dark'}),first)
- await role('crew')
- await assert.rejects(request('action/106',form({act:'Start work'})))
- await role('citizen')
-})
+test("Demo validation, read-only samples, hazards and distinct assets", async () => {
+  await role("citizen");
+  const submit = (changes) =>
+    request(
+      "report",
+      form({
+        lat: 28.61,
+        lng: 77.4,
+        desc: "Lamp pole 72 dark, no danger",
+        place: "Lake Road",
+        hint: "Streetlight",
+        people: 1,
+        ...changes,
+      }),
+    );
+  for (const bad of [
+    { lat: "" },
+    { lng: "NaN" },
+    { people: 1.5 },
+    { people: 0 },
+    { people: 100001 },
+    { hint: "Unknown" },
+    { place: " " },
+  ])
+    await assert.rejects(submit(bad));
+  const first = await submit({});
+  assert.equal((await current()).score, 30);
+  assert.notEqual(await submit({ desc: "Lamp pole 73 dark" }), first);
+  await role("crew");
+  await assert.rejects(request("action/106", form({ act: "Start work" })));
+  await role("citizen");
+});
 
 test("Slow or blocked JavaScript leaves a visible startup message and retry link", async () => {
   const { readFile } = await import("node:fs/promises");
@@ -158,4 +179,16 @@ test("Slow or blocked JavaScript leaves a visible startup message and retry link
   assert.match(root, /role="status">Loading FixLoop/);
   assert.match(root, /<a href="">reload the page<\/a>/);
   assert.match(root, /<noscript>Enable JavaScript/);
+});
+
+test("Search keeps locality names intact and fits the report label", async () => {
+  const { shortPlace } = await import("./metrics.js");
+  assert.equal(
+    shortPlace(
+      "Indiranagar, Jogpalya, Bengaluru Central City Corporation, Bengaluru",
+    ),
+    "Indiranagar, Jogpalya",
+  );
+  assert.equal(shortPlace("Raj Nagar, Ghaziabad"), "Raj Nagar, Ghaziabad");
+  assert.ok(shortPlace("Central ".repeat(25)).length <= 42);
 });
