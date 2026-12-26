@@ -3,6 +3,10 @@ AI-powered civic issue resolution · Hackathon prototype
 
 A citizen may see a closed ticket while the pothole is still there. FixLoop keeps repair evidence, verification and citizen confirmation separate. A failed repair reopens the original work order with its history intact. A fresh complaint near a previously closed issue flags a possible recurrence.
 
+[Open the hosted prototype](https://fixloop-lac.vercel.app) · [Frontend version](https://fixloop-lac.vercel.app/release.json) · [API health and version](https://fixloop-lac.vercel.app/api/health)
+
+Use fictional reports only. The free API can take time to wake up and loses local data when replaced. This prototype does not contact a municipality. Use the offline presentation below for a simulated staff walkthrough.
+
 ## Run locally
 Use Node 22+, Python 3.12 and a virtual environment. From the repository root run:
 
@@ -80,6 +84,8 @@ Optional browser regression after building the presentation: install Python Play
 The submitted category controls routing. Conflicting model or keyword evidence requests inspection. High priority claims always require human review of the repair. A valid lower-priority model verdict must include consistent location and repair fields and a nonempty rationale. This contract is a consistency check, not proof.
 
 ## GitHub continuous deployment
+
+The linked demo uses a directly created Render service in Singapore. Do not create a second service for that deployment. For a new installation follow these steps.
 
 1. Connect Render to this repository and create a Blueprint using render.yaml, branch main. This selects a free Docker web service with deploys on commit. Check /api/health for the deployed commit. Allow the service to wake from idle.
 2. Connect Vercel to the same existing GitHub repository, root directory, production branch main. Set RENDER_API_ORIGIN to the actual Render HTTPS origin (ending .onrender.com, no path). Keep system Git variables enabled and leave VITE_SANDBOX and VITE_OFFLINE unset. vercel.ts proxies /api/* to Render on the same browser origin. Only use trusted production code with the production API.

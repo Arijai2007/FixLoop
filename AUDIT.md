@@ -37,7 +37,7 @@ One small pothole and one affected person score 20. Repeating from the same sess
 
 | Severity | Remaining exposure | Required validation before rollout |
 |---|---|---|
-| High | Hosted demo uses local storage and simulated staff. It cannot establish cross-device RBAC or live AI. | Deploy the full API separately, provision independent accounts and repeat role tests on the target deployment. Confirm judge access while signed out. |
+| High | Standalone presentation and sandbox previews use local storage and simulated staff. The API deployment needs separate staff credentials and a vision key for live model checks. | Verify the API health and release, provision independent accounts and repeat role tests on the target deployment. Confirm judge access while signed out. |
 | High | Precise coordinates and evidence may identify people. No tested consent, retention, deletion or media sanitization process. | Use fictional data. Establish retention and consent requirements, test deletion across storage and backups, and evaluate redaction. |
 | High | Human confirmation may stall after cookie loss. Model verdicts and duplicate matches can be wrong. | Add account recovery, a disputed-match queue and reviewed timeout policy. Measure false merges and false approvals on labelled local examples. |
 | High | Single-process polling and global write lock, including remote inference, can delay urgent cases. | Benchmark concurrent reports and provider timeouts, move inference and timers to durable workers, index spatial queries and test restart recovery. |
