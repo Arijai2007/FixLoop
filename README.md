@@ -3,6 +3,8 @@ AI-powered civic issue resolution · Hackathon prototype
 
 A citizen may see a closed ticket while the pothole is still there. FixLoop keeps repair evidence, verification and citizen confirmation separate. A failed repair reopens the original work order with its history intact. A fresh complaint near a previously closed issue flags a possible recurrence.
 
+**[Start here · Project walkthrough and three-minute demo](WALKTHROUGH.md)**
+
 [Open the hosted prototype](https://fixloop-lac.vercel.app) · [Frontend version](https://fixloop-lac.vercel.app/release.json) · [API health and version](https://fixloop-lac.vercel.app/api/health)
 
 Use fictional reports only. The free API can take time to wake up and loses local data when replaced. This prototype does not contact a municipality. Use the offline presentation below for a simulated staff walkthrough.
@@ -63,15 +65,13 @@ Use `python accounts.py --help` to list department names. Running the command ag
 | Citizen | Submit, view own reports and shared repair photos, confirm or dispute verified work |
 | Crew | View assigned department cases and evidence, document inspections, start and submit repairs |
 | Reviewer | View cases and evidence across departments, approve or reject manual reviews with notes |
-| Admin | Monitor all departments and request root-cause inspections, without crew or approval powers |
+| Admin | Monitor all departments, escalate repairs and request root-cause inspections, without crew or approval powers |
 
 Staff must exit staff mode for citizen actions. Sample records are separate from real reports. Staff action history includes account names only in staff views. The static browser demo has a role simulator, no accounts and no security boundary. Test real RBAC using the API build.
 
 ## Three-minute walkthrough
 
-1. Report a deep pothole near a school with a photo. Submit it again at the same point. Show the single work order, matched reports and priority breakdown.
-2. Sign in as supervisor and request an inspection. Switch to the road crew, document findings, start work and submit the original photo as a repair. The case reopens. Start again and attach fresh evidence.
-3. Without vision, sign in as reviewer and approve after comparing photos. Return to citizen mode and confirm. File a new report nearby to see the 30-day recurrence flag in Needs attention. The demo simulates the same roles under Staff access.
+Follow [one pothole from report to closure](WALKTHROUGH.md). The guide includes a worked priority calculation, a timed offline demo, a workflow diagram and an alternate ending where the citizen disputes the repair.
 
 Run `npm test` for the IndexedDB simulation and `python -m pytest -q` for API tests after building. The JavaScript test uses an in-memory IndexedDB implementation.
 
