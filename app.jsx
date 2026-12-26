@@ -170,7 +170,7 @@ function App() {
   const generation = useRef(0);
   effect(() => {
     const version = import.meta.env.FIXLOOP_RELEASE;
-    if (!version || offline || sandbox || modal || busy) return;
+    if (!version || offline || modal || busy) return;
     let cancelled = false;
     async function check() {
       if (document.hidden) return;
