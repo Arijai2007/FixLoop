@@ -66,3 +66,7 @@ This is a single-process prototype. Case matching scans records, writes serializ
 ## Static hackathon demo
 
 Run `VITE_SANDBOX=true npm run build` on Linux/macOS or set `$env:VITE_SANDBOX="true"` before building in PowerShell. Serve dist on a static HTTPS host. This optional build uses IndexedDB in the current browser profile, keyword rules, proximity matching, simulated crews, in-app reminders during use and manual evidence review. It does not share records across devices, run LangGraph, or contact a vision service. Use fictional evidence. Clear site data to reset. Unset VITE_SANDBOX and rebuild for the full FastAPI version.
+
+## Analytics dashboard
+
+Open Analytics to filter visible issues by creation time and department. Select a count, bar or status label to inspect the cases behind it. The volume chart splits the selected time window into eight equal intervals. Current workload excludes verified and closed cases. Average closure time uses only closed cases with valid timestamps.

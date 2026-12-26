@@ -328,3 +328,175 @@ textarea {
     display: none;
   }
 }
+.dash,
+.dashGrid {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.dash {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.tools,
+.detailStat,
+.breakdown {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.tools {
+  flex-wrap: wrap;
+}
+.tools select {
+  margin: 0;
+  width: auto;
+  padding: 8px 12px;
+}
+.dash .stat {
+  background: white;
+  border: 1px solid #e1e7f0;
+  border-radius: 15px;
+  min-width: 0;
+}
+.dash strong {
+  display: block;
+  font-size: 28px;
+  color: #172643;
+  line-height: 1.35;
+}
+.dash button:disabled {
+  cursor: default;
+  filter: none;
+}
+.dash button:not(:disabled):hover {
+  background: #f3f7ff;
+}
+.panel {
+  padding: 21px;
+}
+.panel h2 {
+  margin-bottom: 12px;
+}
+.trend {
+  height: 177px;
+  display: flex;
+  gap: 3%;
+  padding: 0 3%;
+  margin: 6px 0;
+  border-bottom: 1px solid #dee6f2;
+  background: repeating-linear-gradient(
+    to top,
+    #eef2f9 0 1px,
+    transparent 1px 45px
+  );
+}
+.trend button {
+  flex: 1;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 4px;
+  color: #273952;
+}
+.trend button div {
+  width: 100%;
+  max-width: 48px;
+  border-radius: 6px 6px 0 0;
+}
+.breakdown {
+  gap: 6%;
+  justify-content: center;
+}
+.ring {
+  width: 44%;
+  max-width: 176px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+}
+.ring div {
+  width: 76%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: white;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  text-align: center;
+  font-size: 12px;
+  color: #59687e;
+}
+.breakdown > div:last-child {
+  flex: 1;
+}
+.breakdown button,
+.detailStat,
+.metricBar {
+  width: 100%;
+  padding: 7px 0;
+  color: #41506a;
+  font-weight: 500;
+}
+.breakdown button span {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  flex: none;
+}
+.dash .breakdown b,
+.dash .detailStat b {
+  margin-left: auto;
+  color: #182845;
+}
+.tools b {
+  margin: 0;
+}
+.metricBar {
+  display: grid;
+  grid-template-columns: minmax(96px, 30%) 1fr auto;
+  gap: 12px;
+}
+.metricBar div {
+  background: #eef2f9;
+  height: 11px;
+  border-radius: 6px;
+}
+.detailStat {
+  border-bottom: 1px solid #edf1f6;
+  margin-bottom: 5px;
+}
+.detailStat svg {
+  color: #456ada;
+}
+@media (min-width: 1150px) {
+  .dashGrid {
+    grid-template-columns: 1.1fr 1fr;
+  }
+}
+@media (max-width: 500px) {
+  .panel {
+    padding: 15px;
+  }
+  .breakdown {
+    flex-direction: column;
+    gap: 12px;
+  }
+  .breakdown > div:last-child {
+    width: 100%;
+  }
+  .tools b {
+    width: 100%;
+  }
+  .dash .stat {
+    font-size: 14px;
+  }
+  .dash .stat i {
+    display: none;
+  }
+  .tools select {
+    padding: 7px;
+    max-width: 48%;
+  }
+}

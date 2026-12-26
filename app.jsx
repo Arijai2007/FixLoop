@@ -104,7 +104,8 @@ function Geo({ rows, onSelect, point, pick }) {
   ]);
   return <div className="geo" ref={ref} />;
 }
-const active = (x) => !["Closed", "Verified resolved"].includes(x.status);
+import Dashboard from "./Dashboard";
+import { active } from "./metrics";
 function App() {
   const [data, set] = state({ rows: [] }),
     [page, go] = state("Overview"),
@@ -375,7 +376,7 @@ function App() {
             </p>
           )}
           {err && !modal && <p className="red">{err}</p>}
-          {["Overview", "Analytics"].includes(page) && (
+          {page === "Overview" && (
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
               {[
                 ["Total issues", rows.length, Layers, "#3165ec"],
@@ -453,36 +454,7 @@ function App() {
           ) : page === "Activity log" ? (
             <article>{logs(events)}</article>
           ) : page === "Analytics" ? (
-            <article className="p-6">
-              <h2>Issues by category</h2>
-              {config.cats.map((c) => {
-                let n = rows.filter((x) => x.cat === c).length;
-                return (
-                  <div key={c} className="my-5">
-                    {c} · {n}
-                    <div className="bg-blue-50 mt-2 rounded">
-                      <div
-                        className="h-3 bg-blue-600 rounded"
-                        style={{ width: (n * 100) / (rows.length || 1) + "%" }}
-                      />
-                    </div>
-                  </div>
-                );
-              })}
-              <b>
-                {rows.reduce(
-                  (a, x) =>
-                    a +
-                    x.events.filter(
-                      (e) =>
-                        e.agent === "Matching" && e.msg.startsWith("Linked"),
-                    ).length,
-                  0,
-                )}{" "}
-                linked reports · {rows.filter((x) => x.repeat).length} recurring
-                incidents
-              </b>
-            </article>
+            <Dashboard rows={rows} cats={config.cats} show={show} />
           ) : (
             <>
               <label className="flex gap-3 items-center">

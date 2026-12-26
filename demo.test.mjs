@@ -62,3 +62,79 @@ test("Simulated roles, inspection, evidence, review, dispute and recurrence", as
   assert.notEqual(await report(), id);
   assert.equal((await current()).repeat, true);
 });
+
+import { summarize } from "./metrics.js";
+test("Analytics filters scope every total and exclude untimed closures", () => {
+  const now = 200000,
+    base = {
+      created: now - 1000,
+      team: "Sanitation · North 1",
+      events: [],
+      due: now - 50,
+    };
+  const rows = [
+    {
+      ...base,
+      status: "Assigned",
+      events: [{ agent: "Matching", msg: "Linked nearby report" }],
+    },
+    { ...base, status: "Closed", closedAt: now - 300 },
+    { ...base, status: "Closed" },
+    { ...base, status: "In progress", team: "Lighting · North 1" },
+    { ...base, status: "Reopened", created: now - 90000 },
+  ];
+  const stats = summarize(rows, 1, "Sanitation", now);
+  assert.deepEqual(
+    [
+      stats.cases.length,
+      stats.open.length,
+      stats.late.length,
+      stats.average,
+      stats.linked,
+    ],
+    [3, 1, 1, 700, 1],
+  );
+  assert.equal(stats.trend.flat().length, 3);
+  assert.equal(summarize(rows, 0, "", now).trend.flat().length, 5);
+  assert.equal(summarize([], 7, "", now).average, null);
+});
+
+test("Analytics renders empty and populated case charts", async () => {
+  const { createServer } = await import("vite");
+  const server = await createServer({
+    server: { middlewareMode: true, hmr: false },
+    configFile: false,
+    optimizeDeps: { noDiscovery: true },
+  });
+  try {
+    const Dashboard = (await server.ssrLoadModule("/Dashboard.jsx")).default;
+    const { createElement } = await import("react");
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const render = (rows) =>
+      renderToStaticMarkup(
+        createElement(Dashboard, { rows, cats: ["Road damage"] }),
+      );
+    assert.match(render([]), /No issues opened/);
+    const html = render([
+      {
+        created: Date.now() / 1000 - 3600,
+        team: "Public Works · North 1",
+        status: "In progress",
+        cat: "Road damage",
+        priority: "High",
+        events: [],
+        due: 0,
+      },
+    ]);
+    for (const text of [
+      "Issue volume",
+      "Case status",
+      "Public Works",
+      "Road damage",
+      "No timed closures",
+    ])
+      assert.ok(html.includes(text));
+  } finally {
+    await server.close();
+  }
+});

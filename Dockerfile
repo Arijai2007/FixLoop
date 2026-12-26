@@ -2,7 +2,7 @@ FROM node:22-slim AS web
 WORKDIR /src
 COPY package*.json ./
 RUN npm ci
-COPY index.html sandbox.js app.jsx style.css vite.config.mjs ./
+COPY index.html Dashboard.jsx metrics.js sandbox.js app.jsx style.css vite.config.mjs ./
 RUN npm run build
 
 FROM python:3.12-slim
