@@ -5,7 +5,7 @@ if (api && !/^https:\/\/[a-z0-9-]+\.onrender\.com$/.test(api)) {
 }
 export const config: VercelConfig = {
   framework: "vite",
-  buildCommand: api ? "npm run build" : "VITE_SANDBOX=true npm run build",
+  buildCommand: "npm run build",
   outputDirectory: "dist",
   rewrites: api ? [routes.rewrite("/api/:path*", api + "/api/:path*")] : [],
   headers: ["/", "/index.html", "/release.json", "/api/:path*"].map((path) => ({

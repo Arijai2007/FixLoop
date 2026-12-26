@@ -1,3 +1,4 @@
+if (process.env.VERCEL === "1" && !process.env.RENDER_API_ORIGIN) process.env.VITE_SANDBOX = "true";
 import tailwind from "@tailwindcss/vite";
 const release =
   process.env.VERCEL_GIT_COMMIT_SHA || process.env.RENDER_GIT_COMMIT || "";
