@@ -150,3 +150,12 @@ test('Demo validation, read-only samples, hazards and distinct assets',async()=>
  await assert.rejects(request('action/106',form({act:'Start work'})))
  await role('citizen')
 })
+
+test("Slow or blocked JavaScript leaves a visible startup message and retry link", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const html = await readFile(new URL("./index.html", import.meta.url), "utf8");
+  const root = html.match(/<div id="root">([\s\S]*?)<\/div>/)?.[1] ?? "";
+  assert.match(root, /role="status">Loading FixLoop/);
+  assert.match(root, /<a href="">reload the page<\/a>/);
+  assert.match(root, /<noscript>Enable JavaScript/);
+});
