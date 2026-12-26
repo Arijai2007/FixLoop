@@ -452,7 +452,7 @@ function App() {
             <p className="-mt-3">
               {sandbox
                 ? "Simulation · Local rules and roles · No municipal dispatch · Fictional data only"
-                : "Prototype · Simulated dispatch and deadlines · Use fictional data only"}
+                : "Prototype · Simulated dispatch and deadlines · Data may reset on redeploy · Use fictional data only"}
             </p>
           }
           {allRows.some((x) => x.sample) && (
