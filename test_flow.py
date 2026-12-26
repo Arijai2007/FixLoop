@@ -313,3 +313,27 @@ def test_render_health(monkeypatch):
     response = TestClient(main.app).get("/api/health")
     assert response.json() == {"status": "ok", "release": "release-123"}
     assert "no-store" in response.headers["cache-control"]
+
+
+def test_citizen_identity():
+    a, b = client(), client()
+    creds = dict(username="River_22", password=password)
+
+    def auth(c, action, **overrides):
+        return c.post("/api/citizen", data=creds | {"action": action} | overrides)
+
+    assert auth(a, "register", password="short").status_code == 422
+    assert auth(a, "register", role="admin").is_success
+    assert a.get("/api/issues").json()["role"] == "citizen"
+    assert a.get("/api/config").json()["account"] == "river_22"
+    assert auth(b, "register", username="river_22").status_code == 409
+    assert auth(b, "login", password="wrong-pass-2026").status_code == 403
+    submit(a)
+    assert rows(a)[0]["mine"] and not rows(b)
+    assert auth(a, "logout").is_success and not rows(a)
+    assert auth(b, "login").is_success and rows(b)[0]["mine"]
+    assert (
+        b.post("/api/access", data=dict(username="boss", password=password)).status_code
+        == 409
+    )
+    assert auth(a, "login").is_success and not rows(b)

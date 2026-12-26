@@ -7,6 +7,12 @@ A citizen may see a closed ticket while the pothole is still there. FixLoop keep
 
 Use fictional reports only. The free API can take time to wake up and loses local data when replaced. This prototype does not contact a municipality. Use the offline presentation below for a simulated staff walkthrough.
 
+## Sign in
+
+Choose Citizen to register with a fictional username and a unique test password of 12–128 characters. Signing in on another device ends the previous account session. Sessions last up to eight hours. There is no password recovery. Guest mode keeps a separate browser identity and does not import guest reports into an account. Staff sign in with provisioned credentials. The offline presentation skips login.
+
+Select Local rules to inspect matching, priority thresholds and deadlines. Refresh reloads configuration and reports, with a timestamp or error. After building, run `python check_portal.py` with Playwright and Chromium installed to test mobile login, logout, access modes and refresh recovery against a temporary server.
+
 ## Run locally
 Use Node 22+, Python 3.12 and a virtual environment. From the repository root run:
 
@@ -41,7 +47,7 @@ Run these commands from the app directory on the API host. Each prompts for a se
     python accounts.py roadcrew crew --department "Public Works"
     python accounts.py inspector reviewer
 
-Use `python accounts.py --help` to list department names. Running the command again rotates access. Use `python accounts.py roadcrew disable` to revoke it. Only the server operator can provision accounts. Keep data/accounts private. Accounts use salted scrypt hashes. Sessions expire in eight hours, on logout, account changes or server restart. Failed login attempts are throttled per client IP. Run a single worker.
+Use `python accounts.py --help` to list department names. Running the command again rotates access. Use `python accounts.py roadcrew disable` to revoke it. Only the server operator can provision staff accounts. Keep data/accounts private. Accounts use salted scrypt hashes. Sessions expire in eight hours, on logout, account changes or server restart. Failed login attempts are throttled per client IP. Run a single worker.
 
 | Role | Access |
 | --- | --- |
@@ -65,7 +71,7 @@ React, Tailwind and FastAPI expose the dashboard, signed citizen browser session
 
 Matching checks category and 45 m proximity, then cosine similarity. Without model access it uses normalized hashed keywords and category synonyms. Priority uses risk terms, category, report count, affected population and recurrence. Example deadlines are 6/24/72 hours. Assignment chooses the least loaded available crew. Reopened work gets six hours. The local fallback uses text and citizen category only. Missing or inconclusive visual evidence requires human review.
 
-This is a single-process prototype. Case matching scans records, writes serialize and role authentication is simplified. Demo data is synthetic. Automated verdicts and matches can be wrong. Before public civic use add recoverable citizen accounts, tamper-resistant audit and retention controls, report rate limits, upload scanning, location privacy, durable scheduling, and validated municipal policies. Browser sessions cannot be recovered if cookies are cleared.
+This is a single-process prototype. Case matching scans records, writes serialize and role authentication is simplified. Demo data is synthetic. Automated verdicts and matches can be wrong. Before public civic use add recoverable citizen accounts, tamper-resistant audit and retention controls, report rate limits, upload scanning, location privacy, durable scheduling, and validated municipal policies. Guest reports cannot be recovered if cookies are cleared.
 
 ## Static hackathon demo
 

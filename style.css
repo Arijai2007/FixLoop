@@ -500,3 +500,134 @@ textarea {
     max-width: 48%;
   }
 }
+.entry {
+  display: grid;
+  min-height: 100dvh;
+  place-items: center;
+  padding: 4vw;
+  background: #edf2fa;
+}
+.entryCard {
+  width: min(930px, 100%);
+  display: grid;
+  grid-template-columns: 1fr 1.1fr;
+  background: white;
+  border-radius: 23px;
+  overflow: hidden;
+  box-shadow: 0 18px 60px #132d6614;
+}
+.intro,
+.credentials {
+  padding: clamp(26px, 4vw, 55px);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.intro {
+  background:
+    radial-gradient(circle at 95% 110%, #254ca7, transparent 48%), #111f38;
+  color: #cbd8ed;
+  justify-content: space-between;
+}
+.intro .brand {
+  margin: 0;
+}
+.intro h1 {
+  font-size: clamp(32px, 3.4vw, 46px);
+  line-height: 1.08;
+  letter-spacing: -0.04em;
+  margin: 20px 0;
+  color: white;
+}
+.intro small {
+  color: #b9caeb;
+}
+.credentials h2 {
+  font-size: 26px;
+  letter-spacing: -0.03em;
+  margin: 5px 0 -12px;
+}
+.credentials p,
+.credentials small,
+.sync {
+  font-size: 14px;
+  color: #52647e;
+}
+.credentials .red {
+  color: #b32032;
+}
+.credentials label {
+  font-weight: 600;
+  font-size: 14px;
+}
+.credentials input {
+  font-weight: 400;
+  font-size: 16px;
+}
+.switcher {
+  display: flex;
+  background: #edf2fa;
+  border-radius: 10px;
+  padding: 4px;
+}
+.switcher button {
+  justify-content: center;
+  width: 50%;
+  padding: 8px;
+  color: #50617a;
+}
+.switcher [aria-pressed="true"] {
+  color: #2455cc;
+  border-radius: 8px;
+  background: white;
+  box-shadow: 0 1px 4px #19284020;
+}
+.guest {
+  border-top: 1px solid #e1e7f2;
+  padding-top: 16px;
+  justify-content: space-between;
+  color: #192840;
+}
+.rules {
+  font-size: 13px;
+  gap: 2px;
+  background: #edf3ff;
+  padding: 7px 10px;
+  border-radius: 18px;
+  white-space: nowrap;
+}
+.sync:not(:empty) {
+  margin-bottom: 14px;
+  background: #e7efff;
+  border-radius: 9px;
+  padding: 10px 14px;
+}
+header span {
+  overflow-wrap: anywhere;
+}
+button:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+@media (max-width: 720px) {
+  .entryCard {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .intro {
+    padding: 18px 24px;
+  }
+  .intro > div:not(.brand),
+  .intro small {
+    display: none;
+  }
+  .credentials {
+    padding: 22px;
+  }
+  header {
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  header > div {
+    margin-left: auto;
+  }
+}

@@ -90,7 +90,106 @@ async def life(app):
 app = FastAPI(lifespan=life)
 
 
+from sqlalchemy import String, Float
+from sqlalchemy.exc import IntegrityError
+
+members = Table(
+    "citizens",
+    meta,
+    Column("name", String(40), primary_key=True),
+    Column("uid", String(32), nullable=False, unique=True),
+    Column("salt", String(32), nullable=False),
+    Column("digest", String(128), nullable=False),
+    Column("session", String(64), unique=True),
+    Column("expires", Float),
+)
+members.create(db, checkfirst=True)
+
+
+def member(req):
+    if not hasattr(req.state, "member"):
+        token = req.cookies.get("member")
+        req.state.member = None
+        if token:
+            with db.connect() as con:
+                req.state.member = con.execute(
+                    select(members.c.uid, members.c.name).where(
+                        members.c.session == sign(token), members.c.expires > now()
+                    )
+                ).first()
+    return req.state.member
+
+
+@app.post("/api/citizen")
+def citizen(
+    req: Request,
+    res: Response,
+    action: str = Form(...),
+    username: str = Form("", max_length=40),
+    password: str = Form("", max_length=128),
+):
+    if action == "logout":
+        with db.begin() as con:
+            con.execute(
+                members.update()
+                .where(members.c.session == sign(req.cookies.get("member", "")))
+                .values(session=None, expires=None)
+            )
+        res.delete_cookie("member")
+        return True
+    user(req)
+    name = username.strip().lower()
+    if action not in ("register", "login") or not re.fullmatch(
+        r"[a-z0-9_-]{3,40}", name
+    ):
+        raise HTTPException(422, "Use 3–40 letters, numbers, underscores or hyphens.")
+    if len(password.strip()) < 12:
+        raise HTTPException(422, "Use at least 12 characters for your password.")
+    ip = req.client.host if req.client else "unknown"
+    token = secrets.token_urlsafe(32)
+    with accounts.mutex:
+        accounts.limit("citizen:" + ip)
+        try:
+            with db.begin() as con:
+                row = con.execute(select(members).where(members.c.name == name)).first()
+                salt = row.salt if row else secrets.token_hex(16)
+                digest = accounts.digest(password, salt)
+                if action == "register":
+                    if row:
+                        raise HTTPException(409, "Choose another username.")
+                    con.execute(
+                        members.insert().values(
+                            name=name,
+                            uid=secrets.token_hex(16),
+                            salt=salt,
+                            digest=digest,
+                        )
+                    )
+                elif not row or not secrets.compare_digest(row.digest, digest):
+                    raise HTTPException(403, "Incorrect username or password.")
+                con.execute(
+                    members.update()
+                    .where(members.c.name == name)
+                    .values(session=sign(token), expires=now() + 28800)
+                )
+        except IntegrityError:
+            raise HTTPException(409, "Choose another username.")
+    accounts.logout(req.cookies.get("staff"))
+    res.delete_cookie("staff")
+    res.set_cookie(
+        "member",
+        token,
+        httponly=True,
+        secure=secure(req),
+        samesite="strict",
+        max_age=28800,
+    )
+    return True
+
+
 def user(req):
+    if member(req):
+        return member(req).uid
     uid = req.cookies.get("citizen", "")
     if not re.fullmatch("[a-f0-9]{32}", uid) or not secrets.compare_digest(
         sign(uid).encode(), req.cookies.get("sig", "").encode()
@@ -152,6 +251,11 @@ def config(req: Request, res: Response):
             )
     return dict(
         demo=False,
+        account=member(req).name if member(req) else "",
+        signedStaff=accounts.identity(
+            req.cookies.get("staff"), req.cookies.get("citizen")
+        )["role"]
+        != "citizen",
         seeded=env("SEED", "1") == "1",
         vision=bool(env("VISION_KEY")),
         cats=cats,
@@ -170,6 +274,8 @@ def access(
         accounts.logout(req.cookies.get("staff"))
         res.delete_cookie("staff")
     else:
+        if member(req):
+            raise HTTPException(409, "Sign out before entering staff mode.")
         token = accounts.login(
             username, password, user(req), req.client.host if req.client else "unknown"
         )
@@ -235,7 +341,13 @@ def issues(req: Request):
         for r in x["repairs"]:
             r.pop("by", None)
         out.append(x)
-    return dict(staff=staff, role=a["role"], department=a["department"], rows=out)
+    return dict(
+        account=member(req).name if member(req) else "",
+        staff=staff,
+        role=a["role"],
+        department=a["department"],
+        rows=out,
+    )
 
 
 @app.get("/api/media/{name}")

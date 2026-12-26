@@ -59,16 +59,21 @@ def provision(name, role, password, department=""):
     os.replace(temp, directory / name)
 
 
+def limit(ip):
+    t = time.monotonic()
+    for k in list(attempts):
+        if t - attempts[k][0] > 60:
+            del attempts[k]
+    rate = attempts.setdefault(ip, [t, 0])
+    if rate[1] >= 8:
+        raise HTTPException(429, "Please wait a minute before trying again")
+    rate[1] += 1
+    return t
+
+
 def login(name, password, uid, ip):
     with mutex:
-        t = time.monotonic()
-        for k in list(attempts):
-            if t - attempts[k][0] > 60:
-                del attempts[k]
-        rate = attempts.setdefault(ip, [t, 0])
-        if rate[1] >= 8:
-            raise HTTPException(429, "Please wait a minute before trying again")
-        rate[1] += 1
+        t = limit(ip)
         a = record(name)
         actual = digest(password, a.get("salt", "00" * 16))
         if not a or not secrets.compare_digest(actual, a["hash"]):

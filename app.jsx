@@ -47,7 +47,9 @@ async function api(path, data) {
   if (sandbox) return (await import("./sandbox.js")).request(path, data);
   const res = await fetch(
     "/api/" + path,
-    data ? { method: "POST", headers: { "X-FixLoop": "1" }, body: data } : {},
+    data
+      ? { method: "POST", headers: { "X-FixLoop": "1" }, body: data }
+      : { cache: "no-store" },
   );
   if (!res.ok) {
     let err = await res.json().catch(() => ({}));
@@ -139,7 +141,158 @@ function Geo({ rows, onSelect, point, pick }) {
 }
 import Dashboard from "./Dashboard";
 import { active, overdue } from "./metrics";
-function App() {
+function Login({ enter }) {
+  const [mode, change] = state("login"),
+    [err, error] = state(""),
+    [busy, wait] = state(false);
+  const staff = mode === "staff",
+    register = mode === "register";
+  async function submit(e) {
+    e.preventDefault();
+    const body = new FormData(e.currentTarget);
+    body.set("action", mode);
+    wait(true);
+    error("");
+    try {
+      await api(staff ? "access" : "citizen", body);
+      config = await api("config");
+      if (!(staff ? config.signedStaff : config.account))
+        throw Error("Allow cookies to sign in.");
+      enter(false);
+    } catch (ex) {
+      error(ex.message);
+      wait(false);
+    }
+  }
+  return (
+    <div className="entry">
+      <div className="entryCard">
+        <div className="intro">
+          <div className="brand">
+            <Loop />
+            FixLoop
+          </div>
+          <div>
+            <div className="flex items-center gap-2 text-blue-200">
+              <MapPin /> Ghaziabad
+            </div>
+            <h1>From first report to verified repair.</h1>
+            <p>
+              Report a local issue, follow the work order and check the repair
+              before it closes.
+            </p>
+          </div>
+          <small>Hackathon prototype · Simulated municipal dispatch</small>
+        </div>
+        <div className="credentials">
+          <div className="switcher">
+            {[
+              ["login", "Citizen"],
+              ["staff", "Staff"],
+            ].map(([v, t]) => (
+              <button
+                key={v}
+                disabled={busy}
+                aria-pressed={staff === (v === "staff")}
+                onClick={() => {
+                  change(v);
+                  error("");
+                }}
+              >
+                {t}
+              </button>
+            ))}
+          </div>
+          <h2>
+            {staff
+              ? "Staff sign in"
+              : register
+                ? "Create a citizen account"
+                : "Citizen sign in"}
+          </h2>
+          <p>
+            {staff
+              ? "Use credentials issued by your administrator."
+              : "Use fictional details. Demo accounts and reports may reset on redeployment."}
+          </p>
+          <form onSubmit={submit} key={mode}>
+            <label>
+              Username
+              <input
+                name="username"
+                autoComplete="username"
+                required
+                minLength={staff ? 1 : 3}
+                maxLength={staff ? 48 : 40}
+                placeholder={staff ? "Staff username" : "Citizen username"}
+              />
+            </label>
+            <label>
+              Password
+              <input
+                name="password"
+                type="password"
+                required
+                autoComplete={register ? "new-password" : "current-password"}
+                minLength={12}
+                maxLength={128}
+                placeholder="At least 12 characters"
+              />
+            </label>
+            {err && (
+              <p role="alert" className="red">
+                {err}
+              </p>
+            )}
+            <button className="primary justify-center" disabled={busy}>
+              {busy ? "Please wait…" : register ? "Create account" : "Sign in"}
+            </button>
+          </form>
+          {!staff && (
+            <button
+              disabled={busy}
+              onClick={() => {
+                error("");
+                change(register ? "login" : "register");
+              }}
+            >
+              {register
+                ? "Already registered? Sign in"
+                : "Create a citizen account"}
+            </button>
+          )}
+          <button className="guest" disabled={busy} onClick={() => enter(true)}>
+            Continue as guest <ArrowUpRight />
+          </button>
+          <small>
+            Guest reports stay separate from your account and are tied to this
+            browser.
+          </small>
+        </div>
+      </div>
+    </div>
+  );
+}
+function Portal() {
+  const [inside, setInside] = state(
+    () =>
+      sandbox ||
+      config.account ||
+      config.signedStaff ||
+      sessionStorage.getItem("guest") === "yes",
+  );
+  function enter(guest) {
+    if (guest) sessionStorage.setItem("guest", "yes");
+    else sessionStorage.removeItem("guest");
+    setInside(true);
+  }
+  function leave() {
+    sessionStorage.removeItem("guest");
+    setInside(false);
+  }
+  return inside ? <App leave={leave} /> : <Login enter={enter} />;
+}
+function App({ leave }) {
   const [data, set] = state({ rows: [] }),
     [page, go] = state("Overview"),
     [modal, open] = state(null),
@@ -197,23 +350,82 @@ function App() {
       document.removeEventListener("visibilitychange", check);
     };
   }, [modal, busy]);
-  const reload = async () => {
+  const [refreshing, spin] = state(false),
+    [notice, notify] = state(""),
+    [syncError, fail] = state("");
+  const manual = useRef(false);
+  const reload = async (clicked = false) => {
+    if (manual.current && !inFlight.current) return;
     const n = ++generation.current;
+    if (clicked) {
+      manual.current = true;
+      spin(true);
+      notify("");
+      error("");
+    }
     try {
+      if (clicked) config = await api("config");
       const result = await api("issues");
-      if (generation.current === n) set(result);
+      if (generation.current !== n) return;
+      if (
+        !sandbox &&
+        ((config.account || "") !== (result.account || "") ||
+          !!config.signedStaff !== result.staff)
+      ) {
+        window.location.reload();
+        return;
+      }
+      set(result);
+      fail("");
+      if (clicked)
+        notify(
+          "Refreshed at " +
+            new Date().toLocaleTimeString("en-IN") +
+            " · " +
+            result.rows.length +
+            " issues available",
+        );
     } catch (e) {
       if (generation.current === n) {
         set({ rows: [] });
-        error(e.message);
+        notify("");
+        fail("Could not refresh. " + e.message);
+      }
+    } finally {
+      if (clicked) {
+        manual.current = false;
+        spin(false);
       }
     }
   };
   effect(() => {
     reload();
-    let t = setInterval(reload, 12000);
+    let t = setInterval(() => {
+      if (!inFlight.current) reload();
+    }, 12000);
     return () => clearInterval(t);
   }, []);
+  async function accountAction() {
+    if (sandbox) {
+      show("access");
+      return;
+    }
+    if (!staff && !config.account) {
+      leave();
+      return;
+    }
+    wait(true);
+    try {
+      const body = new FormData();
+      body.set(staff ? "logout" : "action", staff ? "true" : "logout");
+      await api(staff ? "access" : "citizen", body);
+      sessionStorage.removeItem("guest");
+      location.reload();
+    } catch (e) {
+      error(e.message);
+      wait(false);
+    }
+  }
   function show(x) {
     error("");
     open(x);
@@ -406,9 +618,19 @@ function App() {
             </button>
           ))}
         </nav>
-        <button className="account" onClick={() => show("access")}>
+        <button
+          className="account"
+          disabled={busy || refreshing}
+          onClick={accountAction}
+        >
           <ShieldCheck />
-          {staff ? "Exit staff mode" : "Staff access"}
+          {sandbox
+            ? staff
+              ? "Exit staff mode"
+              : "Staff access"
+            : staff || config.account
+              ? "Sign out"
+              : "Sign in"}
         </button>
       </aside>
       <main className={page === "Issue map" ? "big" : ""}>
@@ -417,19 +639,35 @@ function App() {
             <MapPin /> Ghaziabad &nbsp; / &nbsp;{" "}
             {staff
               ? role.toUpperCase() + " " + (data.department || "")
-              : "Citizen portal"}
+              : config.account
+                ? "Citizen · " + config.account
+                : "Citizen portal"}
           </span>
           <div className="flex gap-4">
-            <button title="Refresh" onClick={reload}>
-              <RefreshCw />
+            <button
+              title="Refresh"
+              aria-label="Refresh"
+              disabled={busy || refreshing}
+              onClick={() => reload(true)}
+            >
+              <RefreshCw className={refreshing ? "animate-spin" : ""} />
             </button>
             <button title="Notifications" onClick={() => show("Inbox")}>
               <Bell />
             </button>
-            <em>{config.vision ? "Vision enabled" : "Local rules"}</em>
+            <button
+              className="rules"
+              onClick={() => show("How reports are assessed")}
+            >
+              {config.vision ? "Vision enabled" : "Local rules"}{" "}
+              <ChevronRight />
+            </button>
           </div>
         </header>
         <section>
+          <div role="status" className="sync">
+            {refreshing ? "Refreshing reports…" : syncError || notice}
+          </div>
           <div className="flex items-center justify-between gap-2">
             <h1>
               {page === "Overview"
@@ -575,7 +813,39 @@ function App() {
               </button>
             </div>
             <div className="p-5">
-              {modal === "Inbox" ? (
+              {modal === "How reports are assessed" ? (
+                <div className="grid gap-3">
+                  <h3>
+                    <b>{config.vision ? "Vision assistance" : "Local rules"}</b>
+                  </h3>
+                  <p>
+                    {config.vision
+                      ? "A vision model can assist with images. Local checks are available if the model fails."
+                      : "Image AI is off. The description and selected category guide routing. A reviewer must check uncertain repairs."}
+                  </p>
+                  <p>
+                    <b>Duplicate reports</b>
+                    <br />
+                    Similar reports in the same category within 45 metres can
+                    share one work order.
+                  </p>
+                  <p>
+                    <b>Priority</b>
+                    <br />
+                    Category, hazards, impact and recent repeat issues influence
+                    the score. Higher risk shortens the initial deadline.
+                  </p>
+                  <ul>
+                    <li>High · 55–100 points · 6 hours</li>
+                    <li>Medium · 30–54 points · 24 hours</li>
+                    <li>Low · 0–29 points · 72 hours</li>
+                  </ul>
+                  <small>
+                    These are prototype targets. No city department receives
+                    these reports.
+                  </small>
+                </div>
+              ) : modal === "Inbox" ? (
                 logs(events)
               ) : modal === "access" ? (
                 <form onSubmit={(e) => send(e, "access")}>
@@ -868,7 +1138,7 @@ document.querySelector("#root").textContent =
 api("config")
   .then((c) => {
     config = c;
-    createRoot(document.querySelector("#root")).render(<App />);
+    createRoot(document.querySelector("#root")).render(<Portal />);
   })
   .catch(() => {
     document.querySelector("#root").textContent =
