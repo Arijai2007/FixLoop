@@ -30,7 +30,9 @@ import {
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import "./style.css";
-let config, googleReady;
+let config;
+const sandbox = import.meta.env.VITE_SANDBOX === "true";
+const media = (f) => (sandbox ? f : "/api/media/" + f);
 const icons = [Construction, Trash2, Lightbulb, Droplets, Waves],
   colors = { High: "#e25649", Medium: "#ed9826", Low: "#228b85" };
 const date = (s) =>
@@ -41,6 +43,7 @@ const date = (s) =>
     minute: "2-digit",
   });
 async function api(path, data) {
+  if (sandbox) return (await import("./sandbox.js")).request(path, data);
   const res = await fetch(
     "/api/" + path,
     data ? { method: "POST", headers: { "X-FixLoop": "1" }, body: data } : {},
@@ -58,84 +61,42 @@ async function api(path, data) {
 function Geo({ rows, onSelect, point, pick }) {
   const ref = useRef();
   effect(() => {
-    let map,
-      dead = false,
-      home = point || [28.666, 77.425];
-    async function init() {
-      if (config.maps) {
-        if (!googleReady)
-          googleReady = new Promise((ok, no) => {
-            let s = document.createElement("script");
-            window.mapLoaded = ok;
-            s.onerror = no;
-            s.src =
-              "https://maps.googleapis.com/maps/api/js?libraries=marker&callback=mapLoaded&key=" +
-              encodeURIComponent(config.maps);
-            document.head.append(s);
-          });
-        try {
-          await googleReady;
-          if (dead) return;
-          let g = window.google.maps;
-          map = new g.Map(ref.current, {
-            center: { lat: home[0], lng: home[1] },
-            zoom: point ? 16 : 12,
-            mapId: "DEMO_MAP_ID",
-            disableDefaultUI: true,
-            zoomControl: true,
-          });
-          if (pick)
-            map.addListener("click", (e) =>
-              pick([e.latLng.lat(), e.latLng.lng()]),
-            );
-          const bounds = new g.LatLngBounds();
-          for (let x of rows) {
-            let position = { lat: x.lat, lng: x.lng };
-            bounds.extend(position);
-            let marker = new g.marker.AdvancedMarkerElement({
-              map,
-              position,
-              title: x.place,
-            });
-            marker.addListener("click", () => onSelect?.(x.id));
-          }
-          if (!point && rows.length > 1) map.fitBounds(bounds, 40);
-          return;
-        } catch {}
-      }
-      if (dead) return;
-      map = L.map(ref.current, { scrollWheelZoom: false }).setView(
-        home,
-        point ? 16 : 12,
+    const home = point || [28.666, 77.425];
+    const map = L.map(ref.current, { scrollWheelZoom: false }).setView(
+      home,
+      point ? 16 : 12,
+    );
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution:
+        '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
+    }).addTo(map);
+    if (pick) map.on("click", (e) => pick([e.latlng.lat, e.latlng.lng]));
+    for (let x of rows)
+      L.marker([x.lat, x.lng], {
+        title: x.place || "Selected location",
+        alt: x.place || "Selected location",
+        icon: L.divIcon({
+          className: "",
+          iconSize: [24, 24],
+          html:
+            '<div class="pin" style="background:' +
+            colors[x.priority] +
+            '"></div>',
+        }),
+      })
+        .addTo(map)
+        .on("click", () => onSelect?.(x.id));
+    if (!point && rows.length)
+      map.fitBounds(
+        rows.map((x) => [x.lat, x.lng]),
+        { padding: [40, 40], maxZoom: 15 },
       );
-      L.tileLayer(
-        "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png",
-        { attribution: "© OpenStreetMap contributors © CARTO" },
-      ).addTo(map);
-      if (pick) map.on("click", (e) => pick([e.latlng.lat, e.latlng.lng]));
-      for (let x of rows)
-        L.marker([x.lat, x.lng], {
-          icon: L.divIcon({
-            className: "",
-            iconSize: [24, 24],
-            html:
-              '<div class="pin" style="background:' +
-              colors[x.priority] +
-              '"></div>',
-          }),
-        })
-          .addTo(map)
-          .on("click", () => onSelect?.(x.id));
-      if (!point && rows.length)
-        map.fitBounds(
-          rows.map((x) => [x.lat, x.lng]),
-          { padding: [40, 40], maxZoom: 15 },
-        );
-    }
-    init();
+    const observer = new ResizeObserver(() => map.invalidateSize());
+    observer.observe(ref.current);
     return () => {
-      dead = true;
-      map?.remove?.();
+      observer.disconnect();
+      map.remove();
     };
   }, [
     JSON.stringify(point),
@@ -239,9 +200,7 @@ function App() {
             {page === "Overview" ? "Recent issues" : items.length + " issues"}
           </h2>
           {page === "Overview" ? (
-            <button onClick={() => nav("Work orders")}>
-              View all <ChevronRight />
-            </button>
+            <button onClick={() => nav("Work orders")}>View all</button>
           ) : (
             <select value={filter} onChange={(e) => choose(e.target.value)}>
               {["All", "High", "Medium", "Low"].map((n) => (
@@ -296,9 +255,7 @@ function App() {
                     <td className={active(x) && x.breach ? "red" : ""}>
                       {active(x) ? date(x.due) : "Completed"}
                     </td>
-                    <td>
-                      <ChevronRight />
-                    </td>
+                    <td></td>
                   </tr>
                 );
               })}
@@ -317,7 +274,7 @@ function App() {
           <button
             onClick={() => nav(page === "Overview" ? "Issue map" : "Overview")}
           >
-            {page === "Overview" ? "Expand" : "Overview"} <ArrowUpRight />
+            {page === "Overview" ? "Expand" : "Overview"}
           </button>
         </div>
         <Geo rows={pending} onSelect={show} />
@@ -387,8 +344,9 @@ function App() {
           </div>
           {config.demo && (
             <p className="-mt-3">
-              Demo workspace · Sample incidents and {staff ? "all" : "your"}{" "}
-              reports
+              {sandbox
+                ? "Browser demo · Reports saved locally · Manual repair review"
+                : "Demo workspace · Sample incidents and submitted reports"}
             </p>
           )}
           {err && !modal && <p className="red">{err}</p>}
@@ -425,7 +383,7 @@ function App() {
                   <div className="line">
                     <h2>Agent activity</h2>
                     <button onClick={() => nav("Activity log")}>
-                      View log <ArrowUpRight />
+                      View log
                     </button>
                   </div>
                   {logs(events.slice(0, 4))}
@@ -633,15 +591,10 @@ function Detail({ selected: x, staff, send, logs, show }) {
           {x.repeat && "· Recurring issue"}
         </p>
         <a
-          href={
-            "https://www.google.com/maps/search/?api=1&query=" +
-            x.lat +
-            "," +
-            x.lng
-          }
+          href={`https://www.openstreetmap.org/?mlat=${x.lat}&mlon=${x.lng}#map=18/${x.lat}/${x.lng}`}
           target="_blank"
         >
-          View coordinates in Google Maps ↗
+          View on OpenStreetMap
         </a>
         <b>
           WO-{x.id} · {x.team}
@@ -654,13 +607,10 @@ function Detail({ selected: x, staff, send, logs, show }) {
             <b>{i < x.reports.length ? "Report" : "Repair"}</b>
             <p>{r.desc}</p>
             {r.file &&
-              (r.file.endsWith(".mp4") ? (
-                <video controls src={"/api/media/" + r.file} />
+              (r.file.endsWith(".mp4") || r.file.startsWith("data:video") ? (
+                <video controls src={media(r.file)} />
               ) : (
-                <img
-                  className="rounded-xl max-h-72"
-                  src={"/api/media/" + r.file}
-                />
+                <img className="rounded-xl max-h-72" src={media(r.file)} />
               ))}
           </div>
         ))}

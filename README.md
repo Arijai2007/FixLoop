@@ -24,7 +24,7 @@ For a Docker host set PORT, attach persistent writable storage at /app/data and 
 Copy .env.example to .env. Never commit keys. Defaults enable an open, fictional Ghaziabad sandbox. Use fictional reports and media only.
 
 - ADMIN_PASSWORD protects the staff view. Blank allows everyone to enter demo staff mode. Set a strong value before hosting. SEED=0 skips sample cases on a new database.
-- GOOGLE_MAPS_KEY is a browser key for Google Maps JavaScript API with the marker library. Restrict by API and allowed website origins. It is intentionally visible to the browser. Without a key Leaflet uses CARTO and OpenStreetMap. GPS needs localhost or HTTPS. Manual coordinates also work.
+- Leaflet and OpenStreetMap need no API key. Use GPS on HTTPS or localhost, tap the map, or enter coordinates. For large-scale use configure a dedicated tile provider.
 - VISION_KEY enables server-side Gemini intake and comparison. Set VISION_MODEL to an available multimodal model. EMBEDDING_MODEL optionally names a Gemini embedding model supporting 256 dimensions. With these enabled text and evidence may be transmitted to Google. Maps receive marker coordinates. Obtain consent before using real data.
 - DATABASE_URL accepts postgresql+psycopg://user:password@host/db with pgvector installed and vector extension enabled or creation privileges. Defaults to SQLite. Each master stores a JSON case history and a vector. S3_BUCKET plus standard AWS credentials and optional S3_ENDPOINT enable private object storage. Otherwise uploads stay under data. Keep the signing secret there persistent.
 - OFFLINE_TEAMS accepts comma-separated crew identifiers such as North 2,South 1. The two service zones split at latitude 28.67 for demonstration. Replace with city boundaries and actual rosters before field use.
@@ -41,3 +41,7 @@ React, Tailwind and FastAPI expose the dashboard, signed citizen browser session
 Matching checks category and 45 m proximity, then cosine similarity. Without model access it uses normalized hashed keywords and category synonyms. Priority uses risk terms, category, report count, affected population and recurrence. Example deadlines are 6/24/72 hours. Assignment chooses the least loaded available crew. Reopened work gets six hours. The local fallback uses text and citizen category only. Missing or inconclusive visual evidence requires human review.
 
 This is a single-process prototype. Case matching scans records, writes serialize and role authentication is simplified. Demo data is synthetic. Automated verdicts and matches can be wrong. Before public civic use add verified accounts, department isolation, audit and retention controls, rate limits, upload scanning, location privacy, durable scheduling, and validated municipal policies. Browser sessions cannot be recovered if cookies are cleared.
+
+## Static hackathon demo
+
+Run `VITE_SANDBOX=true npm run build` on Linux/macOS or set `$env:VITE_SANDBOX="true"` before building in PowerShell. Serve dist on a static HTTPS host. This optional build uses IndexedDB in the current browser profile, keyword rules, proximity matching, simulated crews, in-app reminders during use and manual evidence review. It does not share records across devices, run LangGraph, or contact a vision service. Use fictional evidence. Clear site data to reset. Unset VITE_SANDBOX and rebuild for the full FastAPI version.

@@ -108,7 +108,6 @@ def config(req: Request, res: Response):
         for k, v in [("citizen", uid), ("sig", sign(uid))]:
             res.set_cookie(k, v, httponly=True, samesite="strict", max_age=31536000)
     return dict(
-        maps=env("GOOGLE_MAPS_KEY", ""),
         demo=not env("ADMIN_PASSWORD"),
         vision=bool(env("VISION_KEY")),
         cats=cats,

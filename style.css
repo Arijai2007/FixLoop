@@ -3,7 +3,7 @@ body {
   background: #f5f7fb;
   color: #192840;
   font:
-    14px/1.5 Inter,
+    16px/1.5 Inter,
     Arial,
     sans-serif;
 }
@@ -148,7 +148,7 @@ i {
 .line button,
 .event,
 table {
-  font-size: 13px;
+  font-size: 14px;
 }
 .geo {
   height: 295px;
