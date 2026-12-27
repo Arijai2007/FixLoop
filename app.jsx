@@ -25,11 +25,24 @@ import {
   RefreshCw,
   Search,
   MapPin,
-  Infinity as Loop,
+  MapPinCheck,
+  Eye,
+  EyeOff,
+  UserRound,
+  LockKeyhole,
+  ArrowRight,
+  Compass,
+  Moon,
+  Sun,
 } from "lucide-react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import "./style.css";
+import City from "./City";
+try {
+  if (localStorage.getItem("fixloop-theme") === "dark")
+    document.documentElement.dataset.theme = "dark";
+} catch {}
 let config;
 const offline = import.meta.env.VITE_OFFLINE === "true";
 const sandbox = import.meta.env.VITE_SANDBOX === "true";
@@ -461,7 +474,43 @@ function LocationPicker({ initial, apply, rows = [] }) {
 }
 import Dashboard from "./Dashboard";
 import { active, overdue, shortPlace } from "./metrics";
+function Brand() {
+  return (
+    <div className="brand">
+      <MapPinCheck />
+      <div>
+        FixLoop<small>Civic intelligence</small>
+      </div>
+    </div>
+  );
+}
+function Theme() {
+  const [dark, toggle] = state(
+    () => document.documentElement.dataset.theme === "dark",
+  );
+  return (
+    <button
+      type="button"
+      className="theme"
+      aria-label="Dark mode"
+      aria-pressed={dark}
+      title="Toggle colour theme"
+      onClick={() => {
+        const next = dark ? "light" : "dark";
+        document.documentElement.dataset.theme = next;
+        toggle(!dark);
+        try {
+          localStorage.setItem("fixloop-theme", next);
+        } catch {}
+      }}
+    >
+      {dark ? <Sun /> : <Moon />}
+      <span>{dark ? "Light" : "Dark"}</span>
+    </button>
+  );
+}
 function Login({ enter }) {
+  const [reveal, visible] = state(false);
   const [mode, change] = state("login"),
     [err, error] = state(""),
     [busy, wait] = state(false);
@@ -486,94 +535,54 @@ function Login({ enter }) {
   }
   return (
     <div className="entry">
-      <div className="entryCard">
-        <div className="intro">
-          <div className="brand">
-            <Loop />
-            FixLoop
-          </div>
-          <div>
-            <div className="edition">
-              Civic services &nbsp; / &nbsp; Public works
-            </div>
-            <h1>
-              See a problem?
-              <br />
-              Mark the spot.
-            </h1>
-            <p>
-              Report a local issue, follow the work order and check the repair
-              before it closes.
-            </p>
-          </div>
-          <svg className="city" viewBox="0 0 380 172" aria-hidden="true">
-            <g fill="none" stroke="currentColor" strokeWidth="1.6">
-              <path
-                d="M0 134H380M0 145H380M0 158H380"
-                strokeDasharray="23 12"
-              />
-              <path d="M4 134V79L26 64L48 79V134M13 134V111H24V134M48 134V36H104V134M56 36V28H95V36M104 134V86H142V134M224 134V61H274V134M232 61V50H264V61M274 134V21H316V134M316 134V85L341 69L366 85V134M331 134V113H347V134M286 21V9H303V21" />
-              {[13, 29, 59, 77, 116, 236, 253, 283, 298, 329, 346].map(
-                (x, i) => (
-                  <path
-                    key={x}
-                    d={Array.from(
-                      { length: [1, 1, 5, 5, 2, 3, 3, 6, 6, 1, 1][i] },
-                      (_, j) => "M" + x + " " + (98 - j * 12) + "h7v-6h-7z",
-                    ).join(" ")}
-                  />
-                ),
-              )}
-              {[153, 211, 372].map((x) => (
-                <g key={x}>
-                  <path d={"M" + x + " 134v-30"} />
-                  <ellipse cx={x} cy="105" rx="8" ry="15" />
-                </g>
-              ))}
-            </g>
-            <path
-              fill="#ffc86b"
-              d="M182 117Q149 78 149 59a33 33 0 1 1 66 0Q215 78 182 117Z"
-            />
-            <circle cx="182" cy="59" r="13" fill="#123d36" />
-          </svg>
-          <small>Hackathon prototype · Simulated municipal dispatch</small>
-        </div>
-        <div className="credentials">
-          <div className="switcher">
-            {[
-              ["login", "Citizen"],
-              ["staff", "Staff"],
-            ].map(([v, t]) => (
-              <button
-                key={v}
-                disabled={busy}
-                aria-pressed={staff === (v === "staff")}
-                onClick={() => {
-                  change(v);
-                  error("");
-                }}
-              >
-                {t}
-              </button>
-            ))}
-          </div>
-          <h2>
+      <City />
+      <div className="mast">
+        <Brand />
+        <Theme />
+      </div>
+      <div className="credentials">
+        <div className="welcome">
+          <h1>
             {staff
               ? "Staff sign in"
               : register
                 ? "Create a citizen account"
-                : "Citizen sign in"}
-          </h2>
+                : "Welcome back"}
+          </h1>
           <p>
             {staff
-              ? "Supervisors, crews and reviewers use their assigned credentials."
-              : "Use fictional details. Demo accounts and reports may reset on redeployment."}
+              ? "Use your assigned staff credentials."
+              : register
+                ? "Track reports and check repairs across devices."
+                : "Sign in to track and manage civic issues."}
           </p>
-          <form onSubmit={submit} key={mode}>
-            <label>
-              Username
+        </div>
+        <div className="switcher">
+          {[
+            ["login", "Citizen"],
+            ["staff", "Staff"],
+          ].map(([v, t]) => (
+            <button
+              key={v}
+              disabled={busy}
+              aria-pressed={staff === (v === "staff")}
+              onClick={() => {
+                visible(false);
+                change(v);
+                error("");
+              }}
+            >
+              {t}
+            </button>
+          ))}
+        </div>
+        <form onSubmit={submit} key={mode}>
+          <div>
+            <label htmlFor="login-id">Username</label>
+            <div className="authField">
+              <UserRound />
               <input
+                id="login-id"
                 name="username"
                 autoComplete="username"
                 required
@@ -581,49 +590,76 @@ function Login({ enter }) {
                 maxLength={staff ? 48 : 40}
                 placeholder={staff ? "Staff username" : "Citizen username"}
               />
+            </div>
+          </div>
+          <div>
+            <label htmlFor="login-password">
+              Password <span>Min. 12 characters</span>
             </label>
-            <label>
-              Password
+            <div className="authField">
+              <LockKeyhole />
               <input
+                id="login-password"
                 name="password"
-                type="password"
+                type={reveal ? "text" : "password"}
                 required
                 autoComplete={register ? "new-password" : "current-password"}
                 minLength={12}
                 maxLength={128}
-                placeholder="At least 12 characters"
+                placeholder="Enter your password"
               />
-            </label>
-            {err && (
-              <p role="alert" className="red">
-                {err}
-              </p>
-            )}
-            <button className="primary justify-center" disabled={busy}>
-              {busy ? "Please wait…" : register ? "Create account" : "Sign in"}
-            </button>
-          </form>
-          {!staff && (
+              <button
+                type="button"
+                aria-label={reveal ? "Hide password" : "Show password"}
+                onClick={() => visible(!reveal)}
+              >
+                {reveal ? <EyeOff /> : <Eye />}
+              </button>
+            </div>
+          </div>
+          {err && (
+            <p role="alert" className="red">
+              {err}
+            </p>
+          )}
+          <button className="primary justify-center" disabled={busy}>
+            {busy ? "Please wait…" : register ? "Create account" : "Sign in"}
+            {!busy && <ArrowRight />}
+          </button>
+        </form>
+        {!staff && (
+          <div className="signup">
+            <span>{register ? "Already registered?" : "New to FixLoop?"}</span>
             <button
               disabled={busy}
               onClick={() => {
                 error("");
+                visible(false);
                 change(register ? "login" : "register");
               }}
             >
-              {register
-                ? "Already registered? Sign in"
-                : "Create a citizen account"}
+              {register ? "Sign in" : "Create a citizen account"}
             </button>
-          )}
-          <button className="guest" disabled={busy} onClick={() => enter(true)}>
-            Continue as guest <ArrowUpRight />
-          </button>
-          <small>
-            Guest reports stay separate from your account and are tied to this
-            browser.
-          </small>
-        </div>
+          </div>
+        )}
+        <button className="guest" disabled={busy} onClick={() => enter(true)}>
+          <Compass />
+          Continue as guest
+        </button>
+        <small className="privacy">
+          <ShieldCheck />{" "}
+          {staff
+            ? "Staff permissions depend on your assigned role."
+            : register
+              ? "Use a unique test password. Demo accounts may reset."
+              : "Guest reports are linked to this browser’s cookie."}
+        </small>
+      </div>
+      <div className="mapCaption">
+        <span>
+          See it. Report it. <b>See it fixed.</b>
+        </span>
+        <small>Prototype · Simulated dispatch · Use fictional details</small>
       </div>
     </div>
   );
@@ -722,7 +758,18 @@ function App({ leave }) {
       error("");
     }
     try {
-      if (clicked) config = await api("config");
+      if (clicked) {
+        const fresh = await api("config");
+        if (
+          !sandbox &&
+          (fresh.account !== config.account ||
+            fresh.signedStaff !== config.signedStaff)
+        ) {
+          window.location.reload();
+          return;
+        }
+        config = fresh;
+      }
       const result = await api("issues");
       if (generation.current !== n) return;
       if (
@@ -768,15 +815,18 @@ function App({ leave }) {
       show("access");
       return;
     }
-    if (!staff && !config.account) {
+    if (!config.signedStaff && !config.account) {
       leave();
       return;
     }
     wait(true);
     try {
       const body = new FormData();
-      body.set(staff ? "logout" : "action", staff ? "true" : "logout");
-      await api(staff ? "access" : "citizen", body);
+      body.set(
+        config.signedStaff ? "logout" : "action",
+        config.signedStaff ? "true" : "logout",
+      );
+      await api(config.signedStaff ? "access" : "citizen", body);
       sessionStorage.removeItem("guest");
       location.reload();
     } catch (e) {
@@ -1063,10 +1113,7 @@ function App({ leave }) {
   return (
     <>
       <aside>
-        <div className="brand">
-          <Loop />
-          FixLoop
-        </div>
+        <Brand />
         <nav>
           {Object.entries(views).map(([n, Icon]) => (
             <button
@@ -1089,7 +1136,7 @@ function App({ leave }) {
             ? staff
               ? "Exit staff mode"
               : "Staff access"
-            : staff || config.account
+            : config.signedStaff || config.account
               ? "Sign out"
               : "Sign in"}
         </button>
@@ -1114,6 +1161,7 @@ function App({ leave }) {
                 : "Citizen portal"}
           </span>
           <div className="flex gap-4">
+            <Theme />
             <button
               title="Refresh"
               aria-label="Refresh"

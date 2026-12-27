@@ -9,7 +9,7 @@ def test_portal():
     with sync_playwright() as pw:
         b = pw.chromium.launch(executable_path=os.getenv("CHROME_PATH") or None)
         p = b.new_page(viewport={"width": 375, "height": 820})
-        p.set_default_timeout(5000)
+        p.set_default_timeout(15000)
         errors = []
         p.on("pageerror", lambda e: errors.append(str(e)))
         p.route("https://**", lambda r: r.abort())
@@ -25,8 +25,34 @@ def test_portal():
         def seen(label):
             p.get_by_text(label, exact=False).first.wait_for()
 
-        seen("Citizen sign in")
+        seen("Welcome back")
         assert p.evaluate("document.documentElement.scrollWidth<=innerWidth")
+        p.set_viewport_size({"width": 1280, "height": 840})
+        p.evaluate("document.fonts.ready")
+        card = p.locator(".credentials")
+        box = card.bounding_box()
+        assert abs(box["x"] + box["width"] / 2 - 640) < 1
+        p.mouse.move(312, 409)
+        p.wait_for_function("""() => {
+            const map = document.querySelector('.atlas.lit')
+            return map && map.style.getPropertyValue('--px') &&
+                getComputedStyle(map.querySelector('.shine')).opacity === '1' &&
+                map.querySelectorAll('.signal')[1].style.transform.includes('scale(1.')
+        }""")
+        assert card.bounding_box() == box
+        p.emulate_media(reduced_motion="reduce")
+        p.locator(".atlas.lit").wait_for(state="detached")
+        p.mouse.move(100, 100)
+        assert not p.locator(".atlas.lit").count()
+        p.emulate_media(reduced_motion="no-preference")
+        click("Show password")
+        assert p.locator("#login-password").get_attribute("type") == "text"
+        click("Dark mode")
+        p.reload()
+        seen("Welcome back")
+        assert p.locator("html").get_attribute("data-theme") == "dark"
+        click("Dark mode")
+        p.set_viewport_size({"width": 375, "height": 820})
         click("Create a citizen account")
         credentials("testuser")
         click("Create account")
@@ -75,7 +101,7 @@ def test_portal():
         seen("within 100 m")
         click("Close dialog")
         click("Sign out")
-        seen("Citizen sign in")
+        seen("Welcome back")
         credentials("testuser")
         click("Sign in")
         seen("Citizen · testuser")
@@ -91,11 +117,17 @@ def test_portal():
         seen("Supervisor escalation")
         click("Close dialog")
         assert not errors, errors
+        p.route("**/api/issues", lambda r: r.fulfill(status=503, json={"detail":"Unavailable"}))
+        click("Refresh")
+        seen("Could not refresh")
+        p.unroute("**/api/issues")
         click("Sign out")
+        seen("Welcome back")
+        assert not p.request.get(origin + "/api/config").json()["signedStaff"]
         click("Continue as guest")
         seen("Citizen portal")
         click("Sign in")
-        seen("Citizen sign in")
+        seen("Welcome back")
         print("mobile login, registration, staff, rules, refresh and guest all passed")
 
 

@@ -11,6 +11,8 @@ Use fictional reports only. The free API can take time to wake up and loses loca
 
 ## Sign in
 
+The centered card keeps the form still while the illustrated streets respond to your pointer. Move near a marker to attract it or click the background for a ripple. Reduced motion turns these effects off. The illustration contains no live report or device location data. The theme button saves your preference locally.
+
 Choose Citizen to register with a fictional username and a unique test password of 12–128 characters. Signing in on another device ends the previous account session. Sessions last up to eight hours. There is no password recovery. Guest mode keeps a separate browser identity and does not import guest reports into an account. Staff sign in with provisioned credentials. The offline presentation skips login.
 
 Select Local rules to inspect matching, priority thresholds and deadlines. Refresh reloads configuration and reports, with a timestamp or error. After building, run `python check_portal.py` with Playwright and Chromium installed to test mobile login, logout, access modes and refresh recovery against a temporary server.
