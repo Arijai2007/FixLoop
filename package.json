@@ -3,8 +3,8 @@
   "private": true,
   "scripts": {
     "build": "vite build",
-    "test": "node --test demo.test.mjs",
-    "presentation": "node presentation.mjs"
+    "test": "node --test tests/web/demo.test.mjs",
+    "presentation": "node scripts/presentation.mjs"
   },
   "dependencies": {
     "@fontsource-variable/fraunces": "^6.0.1",

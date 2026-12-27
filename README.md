@@ -3,11 +3,28 @@ AI-powered civic issue resolution · Hackathon prototype
 
 A citizen may see a closed ticket while the pothole is still there. FixLoop keeps repair evidence, verification and citizen confirmation separate. A failed repair reopens the original work order with its history intact. A fresh complaint near a previously closed issue flags a possible recurrence.
 
-**[Start here · Project walkthrough and three-minute demo](WALKTHROUGH.md)**
+**[Start here · Project walkthrough and three-minute demo](docs/WALKTHROUGH.md)**
 
 [Open the hosted prototype](https://fixloop-lac.vercel.app) · [Frontend version](https://fixloop-lac.vercel.app/release.json) · [API health and version](https://fixloop-lac.vercel.app/api/health)
 
 Use fictional reports only. The free API can take time to wake up and loses local data when replaced. This prototype does not contact a municipality. Use the offline presentation below for a simulated staff walkthrough.
+
+<p align="center">
+  <img src="docs/images/sign-in.jpg" alt="Citizen and staff sign-in page" width="48%">
+  <img src="docs/images/analytics.jpg" alt="Analytics dashboard with simulated cases" width="48%">
+</p>
+
+## Repository guide
+
+| Directory | Contents |
+| --- | --- |
+| [frontend](frontend/) | HTML entry point, React application, styles, metrics and offline simulation |
+| [backend](backend/) | FastAPI routes, LangGraph workflows, staff accounts and Python dependencies |
+| [tests](tests/) | [API tests](tests/api/), [web tests](tests/web/) and [browser workflows](tests/browser/) |
+| [scripts](scripts/) | Standalone offline demo builder |
+| [docs](docs/) | Project walkthrough, technical audit and screenshots |
+
+Run all commands from the repository root. Vite writes the web build to `dist/`. Docker, Render and Vercel all use the root deployment files. The app stores local records in `data/`. Git ignores these records and generated builds.
 
 ## Sign in
 
@@ -15,7 +32,7 @@ The centered card keeps the form still while the illustrated streets respond to 
 
 Choose Citizen to register with a fictional username and a unique test password of 12–128 characters. Signing in on another device ends the previous account session. Sessions last up to eight hours. There is no password recovery. Guest mode keeps a separate browser identity and does not import guest reports into an account. Staff sign in with provisioned credentials. The offline presentation skips login.
 
-Select Local rules to inspect matching, priority thresholds and deadlines. Refresh reloads configuration and reports, with a timestamp or error. After building, run `python check_portal.py` with Playwright and Chromium installed to test mobile login, logout, access modes and refresh recovery against a temporary server.
+Select Local rules to inspect matching, priority thresholds and deadlines. Refresh reloads configuration and reports, with a timestamp or error. After building, run `python tests/browser/check_portal.py` with Playwright and Chromium installed to test mobile login, logout, access modes and refresh recovery against a temporary server.
 
 ## Map and supervisor walkthrough
 
@@ -31,8 +48,8 @@ Use Node 22+, Python 3.12 and a virtual environment. From the repository root ru
 
     npm ci
     npm run build
-    python -m pip install -r requirements.txt
-    python -m uvicorn main:app --port 8000
+    python -m pip install -r backend/requirements.txt
+    python -m uvicorn backend.main:app --port 8000
 
 Open http://127.0.0.1:8000 and keep the same browser profile for tracking. Run tests with python -m pytest -q after building. Tests use a temporary SQLite database and simulated vision verdicts.
 
@@ -54,13 +71,13 @@ Copy .env.example to .env. Never commit keys. Defaults show fictional Ghaziabad 
 
 ## Staff setup and permissions
 
-Run these commands from the app directory on the API host. Each prompts for a separate password (12–128 characters). In Docker run them via `docker exec -it <container> python accounts.py ...` with the same persistent data volume.
+Run these commands from the repository root on the API host. Each prompts for a separate password (12–128 characters). In Docker run them via `docker exec -it <container> python -m backend.accounts ...` with the same persistent data volume.
 
-    python accounts.py supervisor admin
-    python accounts.py roadcrew crew --department "Public Works"
-    python accounts.py inspector reviewer
+    python -m backend.accounts supervisor admin
+    python -m backend.accounts roadcrew crew --department "Public Works"
+    python -m backend.accounts inspector reviewer
 
-Use `python accounts.py --help` to list department names. Running the command again rotates access. Use `python accounts.py roadcrew disable` to revoke it. Only the server operator can provision staff accounts. Keep data/accounts private. Accounts use salted scrypt hashes. Sessions expire in eight hours, on logout, account changes or server restart. Failed login attempts are throttled per client IP. Run a single worker.
+Use `python -m backend.accounts --help` to list department names. Running the command again rotates access. Use `python -m backend.accounts roadcrew disable` to revoke it. Only the server operator can provision staff accounts. Keep data/accounts private. Accounts use salted scrypt hashes. Sessions expire in eight hours, on logout, account changes or server restart. Failed login attempts are throttled per client IP. Run a single worker.
 
 | Role | Access |
 | --- | --- |
@@ -73,7 +90,7 @@ Staff must exit staff mode for citizen actions. Sample records are separate from
 
 ## Three-minute walkthrough
 
-Follow [one pothole from report to closure](WALKTHROUGH.md). The guide includes a worked priority calculation, a timed offline demo, a workflow diagram and an alternate ending where the citizen disputes the repair.
+Follow [one pothole from report to closure](docs/WALKTHROUGH.md). The guide includes a worked priority calculation, a timed offline demo, a workflow diagram and an alternate ending where the citizen disputes the repair.
 
 Run `npm test` for the IndexedDB simulation and `python -m pytest -q` for API tests after building. The JavaScript test uses an in-memory IndexedDB implementation.
 
@@ -96,7 +113,7 @@ Open Analytics to filter visible issues by creation time and department. Select 
 
 Run `npm ci` and `npm run presentation` once with dependencies available. Copy only `presentation/FixLoop.html` to the demo computer. Open that local file in Chromium with browser storage enabled. No server, API key, map tile download or online AI call is required for this mode. Hide examples and use the sample coordinates in the report form. Use the Staff access simulator to switch roles. Use fresh fictional data. Do not describe it as a live AI demonstration.
 
-Optional browser regression after building the presentation: install Python Playwright and Chromium, then run `python check_presentation.py`. CHROME_PATH may point to an existing Chromium executable. The test blocks networking and checks for attempted web requests. See [competition review](AUDIT.md) for the test matrix and limits.
+Optional browser regression after building the presentation: install Python Playwright and Chromium, then run `python tests/browser/check_presentation.py`. CHROME_PATH may point to an existing Chromium executable. The test blocks networking and checks for attempted web requests. See [competition review](docs/AUDIT.md) for the test matrix and limits.
 
 The submitted category controls routing. Conflicting model or keyword evidence requests inspection. High priority claims always require human review of the repair. A valid lower-priority model verdict must include consistent location and repair fields and a nonempty rationale. This contract is a consistency check, not proof.
 

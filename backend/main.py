@@ -1,5 +1,5 @@
-import accounts
-from engine import *
+from . import accounts
+from .engine import *
 from fastapi import FastAPI, Request, Response, Form, UploadFile
 from fastapi.staticfiles import StaticFiles
 from contextlib import asynccontextmanager

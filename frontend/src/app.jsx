@@ -38,7 +38,7 @@ import {
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import "./style.css";
-import City from "./City";
+import City from "./components/City";
 try {
   const preference = localStorage.getItem("fixloop-theme");
   if (["light", "dark"].includes(preference))
@@ -473,7 +473,7 @@ function LocationPicker({ initial, apply, rows = [] }) {
     </div>
   );
 }
-import Dashboard from "./Dashboard";
+import Dashboard from "./components/Dashboard";
 import { active, overdue, shortPlace } from "./metrics";
 function Brand() {
   return (

@@ -13,7 +13,7 @@ Reference for existing duplicate suggestions and category-specific routing: [Fix
 
 ## Corrections and acceptance evidence
 
-Severity refers to the consequence if demonstrated or used as a real service. Regression names below refer to test_flow.py, demo.test.mjs and check_presentation.py. These are functional tests on fictional records.
+Severity refers to the consequence if demonstrated or used as a real service. Regression names below refer to [API tests](../tests/api/test_flow.py), [web tests](../tests/web/demo.test.mjs) and [offline browser tests](../tests/browser/check_presentation.py). These are functional tests on fictional records.
 
 | Severity | Defect and consequence | Change and acceptance check |
 |---|---|---|

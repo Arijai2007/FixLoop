@@ -1,6 +1,6 @@
 # FixLoop walkthrough · One pothole, one work order
 
-[Try FixLoop](https://fixloop-lac.vercel.app/) · [Run locally](README.md#run-locally) · [Read the technical audit](AUDIT.md)
+[Try FixLoop](https://fixloop-lac.vercel.app/) · [Run locally](../README.md#run-locally) · [Read the technical audit](AUDIT.md)
 
 A crew marks a pothole repaired. The next morning, a parent still has to steer around it on the school run. **Who can challenge the closure, and what happens to the original evidence?**
 
@@ -73,10 +73,10 @@ flowchart TD
     K -->|All reporters confirm| L[Closed]
 ```
 
-- **Intake and routing.** [engine.py](engine.py) runs the LangGraph workflow. The selected category determines the department. Conflicting evidence triggers inspection. Routing uses two demonstration zones and the workload of available crews.
+- **Intake and routing.** [engine.py](../backend/engine.py) runs the LangGraph workflow. The selected category determines the department. Conflicting evidence triggers inspection. Routing uses two demonstration zones and the workload of available crews.
 - **Deadlines.** The server checks open work every 30 seconds. It records a reminder in the final hour and an escalation when the deadline passes. A supervisor can also escalate an active repair with a reason in **Admin queue**. This caps the remaining time at two hours without extending an earlier deadline.
 - **Verification.** Exact reuse of an original file reopens the case. With optional vision enabled, the model can compare before and after evidence. High-priority repairs require a human before approval. Missing or inconclusive evidence also goes to review. File comparison cannot prove where a photo was taken.
-- **Permissions.** [main.py](main.py) and [accounts.py](accounts.py) enforce access on the server. Admins can inspect and escalate. Crews submit repairs for their department. Reviewers approve or reject. Only reporting citizens can confirm or dispute. To test these boundaries, use the [local staff setup](README.md#staff-setup-and-permissions) with separate accounts.
+- **Permissions.** [main.py](../backend/main.py) and [accounts.py](../backend/accounts.py) enforce access on the server. Admins can inspect and escalate. Crews submit repairs for their department. Reviewers approve or reject. Only reporting citizens can confirm or dispute. To test these boundaries, use the [local staff setup](../README.md#staff-setup-and-permissions) with separate accounts.
 
 ## What to expect during a demo
 
@@ -87,4 +87,4 @@ flowchart TD
 | A slow first load | Allow the free API to wake up. Use the offline presentation if the venue has unreliable connectivity. |
 | A missing guest report | Check the original browser profile and sample filters. Guest reports stay separate from registered accounts. Free hosting can reset data on redeployment. |
 
-For reproducible checks, see the [API tests](test_flow.py), [mobile portal walkthrough](check_portal.py), [simulation tests](demo.test.mjs) and [offline browser check](check_presentation.py).
+For reproducible checks, see the [API tests](../tests/api/test_flow.py), [mobile portal walkthrough](../tests/browser/check_portal.py), [simulation tests](../tests/web/demo.test.mjs) and [offline browser check](../tests/browser/check_presentation.py).

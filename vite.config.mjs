@@ -3,6 +3,9 @@ import tailwind from "@tailwindcss/vite";
 const release =
   process.env.VERCEL_GIT_COMMIT_SHA || process.env.RENDER_GIT_COMMIT || "";
 export default {
+  root: "frontend",
+  envDir: "..",
+  build: { outDir: "../dist", emptyOutDir: true },
   define: { "import.meta.env.FIXLOOP_RELEASE": JSON.stringify(release) },
   plugins: [
     tailwind(),

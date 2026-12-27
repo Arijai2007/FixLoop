@@ -138,8 +138,7 @@ def test_portal():
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as directory:
-        for f in ("main.py", "accounts.py", "engine.py"):
-            shutil.copy(f, directory)
+        shutil.copytree("backend", Path(directory) / "backend", ignore=shutil.ignore_patterns("__pycache__"))
         shutil.copytree("dist", Path(directory) / "dist")
         env = {
             k: v
@@ -156,7 +155,7 @@ if __name__ == "__main__":
             port = sock.getsockname()[1]
         origin = f"http://127.0.0.1:{port}"
         proc = subprocess.Popen(
-            [sys.executable, "-m", "uvicorn", "main:app", "--port", str(port)],
+            [sys.executable, "-m", "uvicorn", "backend.main:app", "--port", str(port)],
             cwd=directory,
             env=env,
         )

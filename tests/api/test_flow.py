@@ -12,7 +12,7 @@ os.environ.update(
     S3_BUCKET="",
     SECURE_COOKIES="0",
 )
-import main, engine, accounts
+from backend import main, engine, accounts
 
 
 def image(color):

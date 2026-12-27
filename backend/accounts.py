@@ -107,7 +107,7 @@ def allowed(a, x):
 
 
 if __name__ == "__main__":
-    from engine import depts
+    from .engine import depts
 
     p = argparse.ArgumentParser()
     p.add_argument("name")

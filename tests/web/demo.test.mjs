@@ -8,7 +8,7 @@ globalThis.FileReader = class {
     this.onload();
   }
 };
-const { request } = await import("./sandbox.js");
+const { request } = await import("../../frontend/src/sandbox.js");
 const form = (o) => Object.entries(o);
 const report = () =>
   request(
@@ -63,7 +63,7 @@ test("Simulated roles, inspection, evidence, review, dispute and recurrence", as
   assert.equal((await current()).repeat, true);
 });
 
-import { summarize } from "./metrics.js";
+import { summarize } from "../../frontend/src/metrics.js";
 test("Analytics filters scope every total and exclude untimed closures", () => {
   const now = 200000,
     base = {
@@ -107,7 +107,7 @@ test("Analytics renders empty and populated case charts", async () => {
     optimizeDeps: { noDiscovery: true },
   });
   try {
-    const Dashboard = (await server.ssrLoadModule("/Dashboard.jsx")).default;
+    const Dashboard = (await server.ssrLoadModule("/frontend/src/components/Dashboard.jsx")).default;
     const { createElement } = await import("react");
     const { renderToStaticMarkup } = await import("react-dom/server");
     const render = (rows) =>
@@ -174,7 +174,7 @@ test("Demo validation, read-only samples, hazards and distinct assets", async ()
 
 test("Slow or blocked JavaScript leaves a visible startup message and retry link", async () => {
   const { readFile } = await import("node:fs/promises");
-  const html = await readFile(new URL("./index.html", import.meta.url), "utf8");
+  const html = await readFile(new URL("../../frontend/index.html", import.meta.url), "utf8");
   const root = html.match(/<div id="root">([\s\S]*?)<\/div>/)?.[1] ?? "";
   assert.match(root, /role="status">Loading FixLoop/);
   assert.match(root, /<a href="">reload the page<\/a>/);
@@ -182,7 +182,7 @@ test("Slow or blocked JavaScript leaves a visible startup message and retry link
 });
 
 test("Search keeps locality names intact and fits the report label", async () => {
-  const { shortPlace } = await import("./metrics.js");
+  const { shortPlace } = await import("../../frontend/src/metrics.js");
   assert.equal(
     shortPlace(
       "Indiranagar, Jogpalya, Bengaluru Central City Corporation, Bengaluru",

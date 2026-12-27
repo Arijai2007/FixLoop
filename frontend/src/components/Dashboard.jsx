@@ -9,7 +9,7 @@ import {
   Repeat2,
   GitMerge,
 } from "lucide-react";
-import { department, summarize, active } from "./metrics";
+import { department, summarize, active } from "../metrics";
 function Bars({ title, groups, inspect, color }) {
   const max = Math.max(1, ...groups.map(([, xs]) => xs.length));
   return (

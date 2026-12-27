@@ -9,3 +9,14 @@ __pycache__/
 hosted/
 .ruff_cache/
 presentation/
+
+# Local editor state and private presentation materials
+.codex/
+.artifact-renders/
+generated_images/
+*.pptx
+*.mp4
+.env.*
+!.env.example
+*.py[cod]
+.DS_Store
