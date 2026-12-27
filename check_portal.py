@@ -49,11 +49,14 @@ def test_portal():
         p.emulate_media(reduced_motion="no-preference")
         click("Show password")
         assert p.locator("#login-password").get_attribute("type") == "text"
+        assert p.locator(".entry").evaluate("e => getComputedStyle(e).colorScheme") == "dark"
+        click("Dark mode")
+        assert p.locator(".entry").evaluate("e => getComputedStyle(e).colorScheme") == "light"
+        assert p.locator(".credentials .primary").evaluate("e => getComputedStyle(e).color") == "rgb(255, 255, 255)"
         click("Dark mode")
         p.reload()
         seen("Welcome back")
         assert p.locator("html").get_attribute("data-theme") == "dark"
-        click("Dark mode")
         p.set_viewport_size({"width": 375, "height": 820})
         click("Create a citizen account")
         credentials("testuser")

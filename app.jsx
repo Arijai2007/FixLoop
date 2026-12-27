@@ -40,8 +40,9 @@ import "leaflet/dist/leaflet.css";
 import "./style.css";
 import City from "./City";
 try {
-  if (localStorage.getItem("fixloop-theme") === "dark")
-    document.documentElement.dataset.theme = "dark";
+  const preference = localStorage.getItem("fixloop-theme");
+  if (["light", "dark"].includes(preference))
+    document.documentElement.dataset.theme = preference;
 } catch {}
 let config;
 const offline = import.meta.env.VITE_OFFLINE === "true";
@@ -485,9 +486,11 @@ function Brand() {
     </div>
   );
 }
-function Theme() {
+function Theme({ defaultDark = false }) {
   const [dark, toggle] = state(
-    () => document.documentElement.dataset.theme === "dark",
+    () =>
+      (document.documentElement.dataset.theme ??
+        (defaultDark ? "dark" : "light")) === "dark",
   );
   return (
     <button
@@ -539,7 +542,7 @@ function Login({ enter }) {
       <City />
       <div className="mast">
         <Brand />
-        <Theme />
+        <Theme defaultDark />
       </div>
       <div className="credentials">
         <div className="welcome">

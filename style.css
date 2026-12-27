@@ -932,7 +932,18 @@ tr:hover,
   min-height: 100svh;
   padding: clamp(18px, 3vw, 46px);
   gap: 24px;
-  background: radial-gradient(ellipse at center, #0a3946, #061826 74%);
+  --ink: #f0f7ff;
+  --green: #62ebd6;
+  --edge: #36576b;
+  --muted: #b7cbda;
+  --paper: #051a2bbb;
+  --surface: #164052;
+  --panel: linear-gradient(145deg, #132f46ed, #081b30f5 74%);
+  --action: #57e1cc;
+  --actionText: #042332;
+  color: var(--ink);
+  color-scheme: dark;
+  background: radial-gradient(ellipse at center, #143958, #061529 75%);
   grid-template-columns: minmax(0, 1fr);
 }
 .atlas {
@@ -1062,9 +1073,11 @@ tr:hover,
 }
 .credentials {
   border: 1px solid var(--edge);
-  background: var(--surface);
-  border-radius: 22px;
-  box-shadow: 0 24px 80px #020e1ab0;
+  background: var(--panel);
+  border-radius: 24px;
+  box-shadow:
+    inset 0 1px #ffffff17,
+    0 24px 74px #010a1866;
   width: min(440px, 100%);
   padding: clamp(22px, 3vw, 38px);
   display: grid;
@@ -1168,8 +1181,7 @@ tr:hover,
 }
 .credentials .primary:hover {
   filter: none;
-  background: #005d61;
-  box-shadow: 0 5px 15px #00777133;
+  box-shadow: 0 6px 22px #27dbbe33;
 }
 .signup {
   border-top: 1px solid var(--edge);
@@ -1355,4 +1367,87 @@ h2 {
   .welcome p {
     font-size: 13px;
   }
+}
+
+.entry .authField {
+  background: var(--paper);
+  border-color: color-mix(in srgb, var(--edge), var(--ink) 19%);
+}
+.entry .authField:focus-within {
+  border-color: var(--green);
+}
+.entry .authField input {
+  background: transparent;
+}
+.authField input::placeholder {
+  color: var(--muted);
+  opacity: 0.85;
+}
+.entry .credentials .primary {
+  background-color: var(--action);
+  color: var(--actionText);
+}
+.entry .credentials .primary:hover {
+  background-color: color-mix(in srgb, var(--action), white 10%);
+}
+.entry .guest {
+  background: transparent;
+}
+.entry .guest:hover {
+  background: var(--surface);
+  filter: none;
+}
+.entry .switcher:before {
+  box-shadow: inset 0 0 0 1px #56dec82b;
+}
+.entry .switcher button:hover,
+.entry .signup button:hover {
+  filter: none;
+  text-decoration: underline;
+}
+.entry .red {
+  color: #ffaba4;
+}
+.entry .credentials :focus-visible:not(input) {
+  outline-color: var(--green);
+}
+[data-theme="light"] .entry {
+  color-scheme: light;
+  --ink: #112e43;
+  --green: #00635f;
+  --edge: #a1bdcc;
+  --muted: #3f5a6b;
+  --paper: #f3faffba;
+  --surface: #c9ecec;
+  --panel: linear-gradient(140deg, #f4fbfff2, #deedf6f2);
+  --action: #006567;
+  --actionText: white;
+  background: #e1ecf5;
+}
+[data-theme="light"] .entry .atlas {
+  opacity: 0.85;
+}
+[data-theme="light"] .entry .district > use {
+  opacity: 0.09;
+}
+[data-theme="light"] .entry .district path[stroke="#28cebd"] {
+  stroke: #007b85;
+}
+[data-theme="light"] .entry .shine {
+  mix-blend-mode: multiply;
+}
+[data-theme="light"]
+  .entry
+  :is(.brand, .brand small, .mapCaption, .mapCaption small) {
+  color: var(--ink);
+}
+[data-theme="light"] .entry :is(.brand span, .mapCaption b) {
+  color: var(--green);
+}
+[data-theme="light"] .entry .red {
+  color: #a51a28;
+}
+/* Keep button labels in sync with their background on a theme change. */
+.entry button {
+  transition: filter 0.2s, box-shadow 0.2s;
 }
