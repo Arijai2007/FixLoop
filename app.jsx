@@ -479,7 +479,8 @@ function Brand() {
     <div className="brand">
       <MapPinCheck />
       <div>
-        FixLoop<small>Civic intelligence</small>
+        Fix<span>Loop</span>
+        <small>Civic intelligence</small>
       </div>
     </div>
   );
@@ -542,12 +543,20 @@ function Login({ enter }) {
       </div>
       <div className="credentials">
         <div className="welcome">
-          <h1>
-            {staff
-              ? "Staff sign in"
-              : register
-                ? "Create a citizen account"
-                : "Welcome back"}
+          <h1 className={register ? "registrationTitle" : undefined}>
+            {staff ? (
+              <>
+                Staff <span>sign in</span>
+              </>
+            ) : register ? (
+              <>
+                Create a <span>citizen account</span>
+              </>
+            ) : (
+              <>
+                Welcome <span>back</span>
+              </>
+            )}
           </h1>
           <p>
             {staff

@@ -29,6 +29,8 @@ def test_portal():
         assert p.evaluate("document.documentElement.scrollWidth<=innerWidth")
         p.set_viewport_size({"width": 1280, "height": 840})
         p.evaluate("document.fonts.ready")
+        assert p.evaluate("""() => ['Space Grotesk', 'Fraunces'].every(name =>
+            Array.from(document.fonts).some(f => f.family.includes(name) && f.status === 'loaded'))""")
         card = p.locator(".credentials")
         box = card.bounding_box()
         assert abs(box["x"] + box["width"] / 2 - 640) < 1
